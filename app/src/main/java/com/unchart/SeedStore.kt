@@ -1,6 +1,7 @@
 package com.unchart
 
 import android.content.Context
+import com.unchart.chain.SeekerIdentity
 import com.unchart.market.Coin
 import com.unchart.world.Mood
 import com.unchart.world.WorldDna
@@ -64,6 +65,21 @@ class SeedStore(context: Context) {
                 .apply()
         }
 
+    /** Seeker identity of the wallet, so the wallpaper can sign the painting and gild the sun. */
+    var seeker: SeekerIdentity?
+        get() {
+            if (!prefs.contains(KEY_SKR_CHECKED)) return null
+            val number = prefs.getLong(KEY_GENESIS, -1L).takeIf { it >= 0 }
+            return SeekerIdentity(prefs.getString(KEY_SKR, null), number)
+        }
+        set(value) {
+            prefs.edit()
+                .putBoolean(KEY_SKR_CHECKED, value != null)
+                .putString(KEY_SKR, value?.domain)
+                .putLong(KEY_GENESIS, value?.genesisNumber ?: -1L)
+                .apply()
+        }
+
     /** The coin whose market sets the weather. */
     var coinId: String
         get() = prefs.getString(KEY_COIN_CHOICE, "solana") ?: "solana"
@@ -97,5 +113,8 @@ class SeedStore(context: Context) {
         const val KEY_COIN_24H = "coin_24h"
         const val KEY_COIN_AT = "coin_at"
         const val KEY_COIN_CHOICE = "coin_choice"
+        const val KEY_SKR = "skr"
+        const val KEY_SKR_CHECKED = "skr_checked"
+        const val KEY_GENESIS = "genesis"
     }
 }

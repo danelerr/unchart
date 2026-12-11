@@ -14,5 +14,10 @@
 		"typescript": "^5.5.2",
 		"vitest": "~5.0.3",
 		"wrangler": "^4"
+	},
+	"dependencies": {
+		"@solana-mobile/skr-domain": "^1.1.1",
+		"@solana-mobile/skr-genesis-token": "^1.0.1",
+		"@solana/kit": "^8.6.0"
 	}
 }

@@ -8,9 +8,11 @@
  */
 
 import { submitFreeze, type FreezeEnv } from "./freeze";
+import { seekerIdentity } from "./seeker";
 
 interface Env extends FreezeEnv {
 	COINGECKO_KEY: string;
+	MAINNET_RPC: string;
 }
 
 const COINGECKO = "https://pro-api.coingecko.com/api/v3";
@@ -39,6 +41,7 @@ export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
 		if (request.method === "POST" && url.pathname === "/freeze") return submitFreeze(request, env);
+		if (request.method === "GET" && url.pathname === "/seeker") return seekerIdentity(url, env, ctx);
 		if (request.method !== "GET" || url.pathname !== "/weather") {
 			return json({ error: "not found" }, 404);
 		}

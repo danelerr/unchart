@@ -151,7 +151,7 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value)
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null)
         }
         Column(
             Modifier
@@ -171,12 +171,20 @@ fun WorldScreen(
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     Text(
-                        state.address?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Demo world",
+                        state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Demo world",
                         style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.8f)),
                     )
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (state.demoIndex == null && state.seeker?.domain != null) {
+                // The painter signs the painting.
+                Text(
+                    state.seeker.domain,
+                    modifier = Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
+                    style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.8f)),
+                )
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -187,7 +195,7 @@ fun WorldScreen(
                     Text(shownMood.label, style = TextStyle(fontFamily = Serif, fontSize = 34.sp, color = fg))
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "seed ${dna.seedHex.take(8)}",
+                        state.seeker?.genesisNumber?.takeIf { state.demoIndex == null }?.let { "Genesis #$it · seed ${dna.seedHex.take(8)}" } ?: "seed ${dna.seedHex.take(8)}",
                         modifier = Modifier.padding(bottom = 6.dp),
                         style = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = fg.copy(alpha = 0.75f)),
                     )
@@ -256,7 +264,7 @@ fun WorldScreen(
             TokenSheet(state, backdrop, dark, fg, onChooseToken, onCloseTokens)
         }
         state.frozen?.let { frozen ->
-            FrozenCard(frozen, backdrop, dark, fg, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)
+            FrozenCard(frozen, state.seeker?.domain, backdrop, dark, fg, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)
         }
     }
 }
@@ -265,6 +273,7 @@ fun WorldScreen(
 @Composable
 private fun FrozenCard(
     frozen: com.unchart.chain.Frozen,
+    domain: String?,
     backdrop: com.kyant.backdrop.Backdrop,
     dark: Boolean,
     fg: androidx.compose.ui.graphics.Color,
@@ -286,7 +295,7 @@ private fun FrozenCard(
         ) {
             Text("Frozen.", style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 46.sp, color = fg))
             Text(
-                "This moment is now on Solana, proven by your signature.",
+                if (domain != null) "This moment is now on Solana, signed by $domain." else "This moment is now on Solana, proven by your signature.",
                 modifier = Modifier.padding(top = 4.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 22.sp, color = fg.copy(alpha = 0.85f)),
             )

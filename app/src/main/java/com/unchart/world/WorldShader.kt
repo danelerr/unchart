@@ -33,6 +33,7 @@ uniform float uWater;
 uniform float uCloud;
 uniform float uNight;
 uniform float uReveal;
+uniform float uGenesis;
 uniform float2 uNoise;
 layout(color) uniform half4 uSkyTop;
 layout(color) uniform half4 uSkyHorizon;
@@ -141,6 +142,10 @@ half4 main(float2 fragCoord) {
     float disk = smoothstep(uSunR, uSunR - 0.004, d + w.x * 0.012);
     float3 diskCol = sunCol * (0.92 + 0.12 * fbm2(q * 18.0));
     col = mix(col, diskCol, disk * sunIn);
+    // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
+    float rim = smoothstep(uSunR + 0.006, uSunR + 0.002, d + w.y * 0.006) - smoothstep(uSunR + 0.001, uSunR - 0.002, d + w.y * 0.006);
+    float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
+    col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis * sunIn);
 
     float cn = fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
     float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud * bloomIn(q, 7.0, 0.2, 0.55);
@@ -204,7 +209,7 @@ private val PAPER = Color(0xFFF2ECE1)
 class WorldPainter {
     val shader = RuntimeShader(WORLD_SHADER)
 
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f) {
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false) {
         val s = shader
         s.setFloatUniform("iResolution", width, height)
         s.setFloatUniform("iTime", timeSeconds % 3600f)
@@ -225,6 +230,7 @@ class WorldPainter {
         s.setFloatUniform("uCloud", (dna.clouds + weather.mist * 0.3f).coerceAtMost(1f))
         s.setFloatUniform("uNight", if (dna.palette.night) 1f else 0f)
         s.setFloatUniform("uReveal", reveal)
+        s.setFloatUniform("uGenesis", if (genesis) 1f else 0f)
         s.setFloatUniform("uNoise", dna.noiseX, dna.noiseY)
 
         val p = dna.palette

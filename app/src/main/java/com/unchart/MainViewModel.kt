@@ -14,6 +14,8 @@ import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCach
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import com.unchart.chain.FreezeClient
 import com.unchart.chain.Frozen
+import com.unchart.chain.SeekerClient
+import com.unchart.chain.SeekerIdentity
 import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
@@ -43,6 +45,8 @@ data class UiState(
     val tokens: List<Coin> = emptyList(),
     /** The last moment frozen on Solana, shown until the user goes back to their world. */
     val frozen: Frozen? = null,
+    /** The wallet's .skr name and Genesis Token, when it has them. */
+    val seeker: SeekerIdentity? = null,
     val freezing: Boolean = false,
     /** True right after a new world is painted, so the screen plays the reveal once. */
     val justPainted: Boolean = false,
@@ -79,12 +83,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         seekerConnect.authorization
             .onEach { auth ->
                 val address = auth?.accounts?.firstOrNull()?.address
-                if (address != null) _uiState.update { it.copy(address = address) }
+                if (address != null) {
+                    _uiState.update { it.copy(address = address) }
+                    loadSeeker(address)
+                }
             }
             .launchIn(viewModelScope)
         viewModelScope.launch { seekerConnect.restore() }
-        _uiState.update { it.copy(coin = store.coin) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker) }
         refreshMarket()
+    }
+
+    private var seekerFor: String? = null
+
+    private fun loadSeeker(address: String) {
+        if (seekerFor == address) return
+        seekerFor = address
+        viewModelScope.launch {
+            val identity = SeekerClient.identity(address) ?: return@launch
+            store.seeker = identity
+            _uiState.update { it.copy(seeker = identity) }
+        }
     }
 
     private var marketJob: Job? = null

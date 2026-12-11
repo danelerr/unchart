@@ -37,6 +37,12 @@ class UnchartWallpaperService : WallpaperService() {
         private val store = SeedStore(this@UnchartWallpaperService)
         private val painter = WorldPainter()
         private val paint = Paint().apply { shader = painter.shader }
+        private val signaturePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(this@UnchartWallpaperService, com.unchart.R.font.fraunces)
+            textAlign = Paint.Align.RIGHT
+            fontVariationSettings = "'wght' 300, 'opsz' 48"
+        }
+        private var seeker: com.unchart.chain.SeekerIdentity? = null
         private val choreographer = Choreographer.getInstance()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -78,7 +84,9 @@ class UnchartWallpaperService : WallpaperService() {
             choreographer.removeFrameCallback(frame)
             if (!visible) return
 
-            dna = store.load()?.dna ?: WorldDna.demo(0)
+            val saved = store.load()
+            dna = saved?.dna ?: WorldDna.demo(0)
+            seeker = store.seeker.takeIf { saved?.demoIndex == null }
             val coin = store.coin
             target = coin?.let(MarketWeather::mood) ?: store.mood
             from = Weather.of(store.lastSeen ?: target)
@@ -127,8 +135,14 @@ class UnchartWallpaperService : WallpaperService() {
             val holder = surfaceHolder
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return
             try {
-                painter.update(dna, weather, canvas.width.toFloat(), canvas.height.toFloat(), timeSeconds)
+                painter.update(dna, weather, canvas.width.toFloat(), canvas.height.toFloat(), timeSeconds, genesis = seeker?.isGenesis == true)
                 canvas.drawPaint(paint)
+                // The painter's signature: the wallet's .skr name, low on the right like on a canvas.
+                seeker?.domain?.let { name ->
+                    signaturePaint.textSize = canvas.height * 0.0135f
+                    signaturePaint.color = if (dna.palette.night) 0xCCF2ECE1.toInt() else 0xCC2B2630.toInt()
+                    canvas.drawText(name, canvas.width * 0.92f, canvas.height * 0.585f, signaturePaint)
+                }
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
