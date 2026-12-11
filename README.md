@@ -1,0 +1,166 @@
+# Unchart
+
+**Know the market without opening a chart.**
+
+Unchart is a live wallpaper for Solana phones. Your wallet's signature paints a watercolor world that no one
+else has, and the market sets its weather: when the token you follow falls, your world fades into mist; when it
+recovers, color comes back. You glance at your phone and you know how the day is going, without opening a chart.
+
+Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    W[Your wallet<br/>Seeker Connect / MWA] -- signs a fixed message --> S[Ed25519 signature]
+    S -- SHA-256 --> D[World DNA<br/>palette, ridges, water, sun]
+    C[CoinGecko API] -- via Cloudflare Worker --> M[Market reading<br/>24 h and 1 h change]
+    M --> X[Weather<br/>Mist, Clear, Bloom, rain]
+    D --> R[AGSL shader]
+    X --> R
+    R --> A[App] & L[Live wallpaper]
+    A -- Freeze this moment --> P[Unchart program on Solana]
+```
+
+1. **Your signature paints your world.** The app asks your wallet to sign one fixed message. Ed25519 is
+   deterministic, so the same wallet always produces the same signature and therefore the same world, on any
+   phone, with nothing stored on a server. SHA-256 of the signature is the seed; its 32 bytes pick one of eight
+   hand-made palettes, three or four ridge lines, water, clouds and where the sun sits.
+2. **The market sets the weather.** A 5 % move in 24 hours is the full swing: a drop fades the world into
+   **Mist** (grey, low sun), a flat day is **Clear**, a rise brings **Bloom** (warm, saturated, high sun). Fast
+   moves in the last hour add rain. You pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC.
+3. **It lives on your home screen.** The live wallpaper plays a short transition each time you unlock, from the
+   weather you last saw to the current one, and then stays still to save battery.
+4. **Freeze this moment.** One tap records the moment on Solana with Unchart's own program, which also proves on
+   chain that the world's seed came from your signature. Unchart pays the fees; you only sign.
+
+Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
+
+## Solana
+
+### The Unchart program
+
+[`26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet)
+on devnet, native Rust (`solana-program` 2.2), source in [`program/`](program/src/lib.rs).
+
+A freeze transaction has two instructions:
+
+1. A call to Solana's native **Ed25519 program**, which verifies the owner's signature over the Unchart message.
+2. The program's `freeze`, which reads that instruction through the instructions sysvar, requires the verified key
+   to be the owner and the message to be Unchart's, and derives the seed as SHA-256 of the signature. The first
+   freeze creates the owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a
+   **Moment** (PDA `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
+
+So a world is not just pretty: anyone can check on chain that it belongs to that wallet and to no one else.
+
+The payer is a separate signer. Unchart's sponsor pays fees and rent, so nobody needs SOL to freeze a moment. The
+app builds the transaction with the sponsor as fee payer, the wallet signs it (Mobile Wallet Adapter
+`signTransactions`), and our Worker adds the sponsor's signature only if the transaction holds exactly one
+Ed25519 check and one `freeze` where the sponsor is the payer.
+
+### Tests on devnet
+
+[`scripts/test-program.ts`](scripts/test-program.ts) and [`scripts/test-sponsor.ts`](scripts/test-sponsor.ts),
+results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12-11.md):
+
+| Case | Result |
+|---|---|
+| First freeze creates the world with seed = SHA-256(signature) | ok · [tx](https://explorer.solana.com/tx/3jDGmoUEw65zVfCoUX1yuZEXc2LKPCwB64gUpJYv5X7SgJ9oy1gTQVhAhiDwvnB5gob9o2Q418LMcGd2jDZsNacD?cluster=devnet) |
+| Second freeze adds moment #1 with the same seed | ok · [tx](https://explorer.solana.com/tx/5dcvJMnvNfMaC8Bz49bUzBC8aEyywqcVeMkW59hZPdq57CqovDKohdG3nrJEsVH6KKXHifGhZcLCJDUTZZYD8BQs?cluster=devnet) |
+| Freeze without the signature proof | rejected, error 2 |
+| Proof signed by another key | rejected, error 3 |
+| Proof over another message | rejected, error 3 |
+| Skipping to moment #5 | rejected, error 4 |
+| Invalid mood value | rejected, error 5 |
+| Owner with 0 SOL, sponsored by Unchart | ok · [tx](https://explorer.solana.com/tx/4S968i4jM4yTGTDMoka4QeYnNsRNwR3vfTcVhenTKjxHYxqtNGdwE3zmrN551mj2otyUpjJqysL768b4TTJZXkKR?cluster=devnet) |
+| Sponsored freeze through the Worker | ok · [tx](https://explorer.solana.com/tx/4Xw8cg8QFwdvG3vM1EyALdRWMGY2uEyob1PQzqSeow3FepKWLQQbn37CM5gKc99MqgdKW6Hmve3u12uLseXpm5S5?cluster=devnet) |
+| Worker asked to sign an extra transfer out of the sponsor | refused |
+| Freeze from the app (Seeker Connect + Fake Wallet, emulator) | ok · [tx](https://explorer.solana.com/tx/4JWjXjQPeD4cLSV2fNy2jWZ8Cb8oQ7z25hGGTK4UTK6o4EfDJ3YhrpqTHyw4UcoSGZzKe85HHBSaJJLGdwVSioMJ?cluster=devnet) |
+
+### Wallet
+
+Created from the official template (`npx solana-mobile create … kotlin-compose-minimal`), signing through
+**Seeker Connect** (Mobile Wallet Adapter underneath). One detail worth knowing: MWA's `sign_messages` returns the
+message with the signature appended; the seed is taken from the bare 64-byte signature, which is what the program
+verifies. A unit test covers both formats.
+
+## CoinGecko
+
+The API key never ships in the app. A Cloudflare Worker ([`worker/`](worker/src/index.ts)) keeps it as a secret
+and serves `/weather?ids=…`, built on
+[`/coins/markets`](https://docs.coingecko.com/reference/coins-markets) with
+`price_change_percentage=1h,24h`. Answers are cached for one minute, so every phone shares the same few upstream
+calls. The app reads the 24 h change (light, color, sun height) and the 1 h change (rain). If the Worker can't be
+reached, the app falls back to CoinGecko's public endpoint, which needs no key. Data is attributed in the app as
+"Market data by CoinGecko".
+
+## Battery
+
+A live wallpaper can't draw all day. Following
+[`WallpaperService.Engine`](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)
+and the way Google's own Pixel wallpapers work:
+
+- it draws only while visible (`onVisibilityChanged`);
+- on each unlock it plays a 2.6 s transition and then stops drawing;
+- it draws one still frame in Battery Saver or when the phone runs hot (`PowerManager` thermal status);
+- it fetches the market when it becomes visible, at most every 5 minutes;
+- it tells the system its colors (`WallpaperColors`) only when the weather changes.
+
+## Design
+
+Liquid glass panels over the watercolor, with [Backdrop](https://kyant.gitbook.io/backdrop) (refraction, blur and
+vibrancy over the live world). Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
+symbol of the brand: the last point of a chart that became a sun over a watercolor brushstroke.
+
+## Build and run
+
+**App** (Android 13+, Kotlin, Jetpack Compose):
+
+```sh
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # world DNA tests, including Ed25519 determinism
+```
+
+**Worker** (Cloudflare Workers):
+
+```sh
+cd worker
+npx wrangler secret put COINGECKO_KEY
+npx wrangler secret put SPONSOR_SECRET   # base64 of the sponsor's 64-byte secret key (devnet)
+npx wrangler secret put SOLANA_RPC
+npx wrangler deploy
+```
+
+**Program** (Solana platform-tools v1.58, SBPF v3):
+
+```sh
+cd program
+cargo build --release --target sbpfv3-solana-solana   # with platform-tools' cargo on PATH
+cd ../scripts && npm install
+UNCHART_PAYER_KEYPAIR=… npx tsx upgrade-program.ts    # upgrade in place
+UNCHART_PAYER_KEYPAIR=… npx tsx test-program.ts       # end-to-end tests on devnet
+```
+
+The last Solana CLI built for Windows (1.18) can't read SBPF v3, which devnet requires, so deploys go through the
+upgradeable loader by script.
+
+## Repository
+
+| Path | What's there |
+|---|---|
+| `app/src/main/java/com/unchart/world/` | World DNA from the seed, weather, the AGSL watercolor shader |
+| `app/src/main/java/com/unchart/market/` | Market client and the market-to-weather mapping |
+| `app/src/main/java/com/unchart/chain/` | Freeze transaction (web3-solana) |
+| `app/src/main/java/com/unchart/wallpaper/` | The live wallpaper |
+| `app/src/main/java/com/unchart/ui/` | Screens, liquid glass, fonts |
+| `program/` | The Unchart program (Rust) |
+| `worker/` | CoinGecko proxy and freeze sponsor (Cloudflare Worker) |
+| `scripts/` | Program upgrade and devnet tests |
+| `DECISIONES.md` | Every technical decision with the doc that backs it (Spanish) |
+
+## Credits
+
+Solana Mobile's Seeker Connect, Mobile Wallet Adapter and web3-solana · CoinGecko API · Backdrop by Kyant0 ·
+value noise hash "Hash without Sine" by Dave Hoskins · domain warping after Inigo Quilez · fonts from Google Fonts.
