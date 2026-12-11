@@ -33,7 +33,8 @@ type MarketRow = {
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
 	return new Response(JSON.stringify(body), {
 		status,
-		headers: { "content-type": "application/json; charset=utf-8", ...headers },
+		// Public market data: the landing page reads it from the browser to place its sun.
+		headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", ...headers },
 	});
 }
 
