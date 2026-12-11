@@ -1,0 +1,165 @@
+package com.unchart.chain
+
+import com.solana.publickey.ProgramDerivedAddress
+import com.solana.publickey.SolanaPublicKey
+import com.solana.transaction.AccountMeta
+import com.solana.transaction.Message
+import com.solana.transaction.Transaction
+import com.solana.transaction.TransactionInstruction
+import com.unchart.BuildConfig
+import com.unchart.market.Coin
+import com.unchart.world.Mood
+import com.unchart.world.WorldDna
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** What the user sees after freezing a moment. */
+data class Frozen(val signature: String, val index: Int, val line: String, val mood: Mood) {
+    val explorerUrl get() = "https://explorer.solana.com/tx/$signature?cluster=devnet"
+}
+
+/**
+ * "Freeze this moment" on Solana (devnet), with Unchart's own program:
+ * https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet
+ *
+ * The transaction holds two instructions: Solana's native Ed25519 check of the user's signature over the
+ * Unchart message, and the program's `freeze`, which derives the world's seed from that signature and stores
+ * the moment. Unchart's sponsor pays fees and rent: the wallet only signs (Mobile Wallet Adapter
+ * signTransactions), and our Worker adds the sponsor's signature and sends it.
+ * Transactions are built with Solana Mobile's web3-solana library.
+ */
+object FreezeClient {
+    private val PROGRAM = SolanaPublicKey.from("26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ")
+    private val SPONSOR = SolanaPublicKey.from("GXJbJhESCE6ZxRtowqZnHhcvojPFjATbKHN1wnWPenpL")
+    private val ED25519 = SolanaPublicKey.from("Ed25519SigVerify111111111111111111111111111")
+    private val INSTRUCTIONS_SYSVAR = SolanaPublicKey.from("Sysvar1nstructions1111111111111111111111111")
+    private val SYSTEM = SolanaPublicKey.from("11111111111111111111111111111111")
+    private const val RPC = "https://api.devnet.solana.com"
+
+    suspend fun freeze(
+        owner: String,
+        signature: ByteArray,
+        coin: Coin,
+        mood: Mood,
+        signTransaction: suspend (ByteArray) -> ByteArray,
+    ): Frozen {
+        val ownerKey = SolanaPublicKey.from(owner)
+        val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), ownerKey.bytes), PROGRAM).getOrThrow()
+        val index = withContext(Dispatchers.IO) { momentCount(world.base58()) }
+        val indexBytes = le(4) { putInt(index) }
+        val moment = ProgramDerivedAddress.find(listOf("moment".encodeToByteArray(), ownerKey.bytes, indexBytes), PROGRAM).getOrThrow()
+
+        val freeze = TransactionInstruction(
+            PROGRAM,
+            listOf(
+                AccountMeta(ownerKey, true, false),
+                AccountMeta(SPONSOR, true, true),
+                AccountMeta(world, false, true),
+                AccountMeta(moment, false, true),
+                AccountMeta(INSTRUCTIONS_SYSVAR, false, false),
+                AccountMeta(SYSTEM, false, false),
+            ),
+            freezeData(coin, mood),
+        )
+        val proof = TransactionInstruction(ED25519, emptyList(), ed25519Data(ownerKey.bytes, signature, WorldDna.SIGN_MESSAGE.encodeToByteArray()))
+        val blockhash = withContext(Dispatchers.IO) { latestBlockhash() }
+        val message = Message.Builder().addInstruction(proof).addInstruction(freeze).setRecentBlockhash(blockhash).build()
+        check(message.accounts.first() == SPONSOR) { "the sponsor must pay the fees" }
+
+        val signed = signTransaction(Transaction(message).serialize())
+        val txSignature = withContext(Dispatchers.IO) { submit(signed) }
+        return Frozen(txSignature, index, "${coin.symbol} ${"%+.1f".format(coin.change24h)}% · ${mood.label}", mood)
+    }
+
+    /** Native Ed25519 program data: one signature, all offsets inside this instruction (index u16::MAX). */
+    private fun ed25519Data(publicKey: ByteArray, signature: ByteArray, message: ByteArray): ByteArray {
+        val keyOffset = 16
+        val signatureOffset = keyOffset + 32
+        val messageOffset = signatureOffset + 64
+        return le(messageOffset + message.size) {
+            put(1.toByte()); put(0.toByte())
+            putShort(signatureOffset.toShort()); putShort(-1)
+            putShort(keyOffset.toShort()); putShort(-1)
+            putShort(messageOffset.toShort()); putShort(message.size.toShort()); putShort(-1)
+            put(publicKey); put(signature); put(message)
+        }
+    }
+
+    private fun freezeData(coin: Coin, mood: Mood): ByteArray {
+        val id = coin.id.encodeToByteArray().take(32).toByteArray()
+        return le(15 + id.size) {
+            put(0.toByte())
+            putLong((coin.price * 1_000_000).roundToLong())
+            putInt((coin.change24h * 100).roundToInt())
+            put(mood.ordinal.toByte())
+            put(id.size.toByte())
+            put(id)
+        }
+    }
+
+    private fun momentCount(world: String): Int {
+        val result = rpc("getAccountInfo", JSONArray().put(world).put(JSONObject().put("encoding", "base64")))
+        val value = result.optJSONObject("value") ?: return 0
+        val data = Base64.getDecoder().decode(value.getJSONArray("data").getString(0))
+        return ByteBuffer.wrap(data, 72, 4).order(ByteOrder.LITTLE_ENDIAN).int
+    }
+
+    private fun latestBlockhash(): String =
+        rpc("getLatestBlockhash", JSONArray().put(JSONObject().put("commitment", "confirmed")))
+            .getJSONObject("value").getString("blockhash")
+
+    private fun rpc(method: String, params: JSONArray): JSONObject {
+        val body = JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", method).put("params", params)
+        val response = post(RPC, body.toString())
+        response.optJSONObject("error")?.let { error(it.optString("message")) }
+        return response.getJSONObject("result")
+    }
+
+    private fun submit(transaction: ByteArray): String {
+        val response = post("${BuildConfig.WEATHER_URL}/freeze", JSONObject().put("transaction", Base64.getEncoder().encodeToString(transaction)).toString())
+        if (!response.optBoolean("confirmed")) error(response.optString("error", "not confirmed yet"))
+        return response.getString("signature")
+    }
+
+    /** Retries only when the request never left the phone (no DNS, no connection), so nothing is sent twice. */
+    private fun post(url: String, body: String): JSONObject {
+        var attempt = 0
+        while (true) {
+            try {
+                return postOnce(url, body)
+            } catch (e: java.io.IOException) {
+                val notSent = e is java.net.UnknownHostException || e is java.net.ConnectException
+                if (!notSent || ++attempt >= 3) throw e
+                Thread.sleep(1_500L * attempt)
+            }
+        }
+    }
+
+    private fun postOnce(url: String, body: String): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 40_000
+        connection.setRequestProperty("Content-Type", "application/json")
+        try {
+            connection.outputStream.use { it.write(body.encodeToByteArray()) }
+            val stream = if (connection.responseCode < 400) connection.inputStream else connection.errorStream
+            return JSONObject(stream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private inline fun le(size: Int, block: ByteBuffer.() -> Unit): ByteArray =
+        ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply(block).array()
+}

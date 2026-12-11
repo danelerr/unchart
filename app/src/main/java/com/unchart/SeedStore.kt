@@ -1,0 +1,101 @@
+package com.unchart
+
+import android.content.Context
+import com.unchart.market.Coin
+import com.unchart.world.Mood
+import com.unchart.world.WorldDna
+
+/**
+ * Remembers the world on this phone, so the wallpaper and the widgets can draw it without
+ * asking the wallet again. Only the seed and the public address are stored.
+ */
+class SeedStore(context: Context) {
+    private val prefs = context.getSharedPreferences("unchart", Context.MODE_PRIVATE)
+
+    fun save(dna: WorldDna, address: String?, demoIndex: Int?, signature: ByteArray? = null) {
+        prefs.edit()
+            .putString(KEY_SEED, dna.seedHex)
+            .putString(KEY_SIGNATURE, signature?.joinToString("") { "%02x".format(it) })
+            .putString(KEY_ADDRESS, address)
+            .putInt(KEY_DEMO, demoIndex ?: -1)
+            .apply()
+    }
+
+    fun load(): Saved? {
+        val hex = prefs.getString(KEY_SEED, null) ?: return null
+        val seed = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        if (seed.size != 32) return null
+        val demo = prefs.getInt(KEY_DEMO, -1).takeIf { it >= 0 }
+        return Saved(WorldDna.fromSeed(seed), prefs.getString(KEY_ADDRESS, null), demo)
+    }
+
+    /** The weather the user is looking at. Until market data arrives, it is the preview they picked. */
+    var mood: Mood
+        get() = Mood.entries.getOrElse(prefs.getInt(KEY_MOOD, Mood.Clear.ordinal)) { Mood.Clear }
+        set(value) = prefs.edit().putInt(KEY_MOOD, value.ordinal).apply()
+
+    /** The weather the wallpaper last finished showing, so the next unlock can move from it. */
+    var lastSeen: Mood?
+        get() = prefs.getInt(KEY_LAST_SEEN, -1).takeIf { it >= 0 }?.let { Mood.entries.getOrNull(it) }
+        set(value) = prefs.edit().putInt(KEY_LAST_SEEN, value?.ordinal ?: -1).apply()
+
+    /** Last market reading, shared by the app and the wallpaper. */
+    var coin: Coin?
+        get() {
+            val id = prefs.getString(KEY_COIN_ID, null) ?: return null
+            return Coin(
+                id = id,
+                symbol = prefs.getString(KEY_COIN_SYMBOL, "") ?: "",
+                price = prefs.getFloat(KEY_COIN_PRICE, 0f).toDouble(),
+                change1h = prefs.getFloat(KEY_COIN_1H, 0f).toDouble(),
+                change24h = prefs.getFloat(KEY_COIN_24H, 0f).toDouble(),
+                fetchedAt = prefs.getLong(KEY_COIN_AT, 0L),
+            )
+        }
+        set(value) {
+            if (value == null) return
+            prefs.edit()
+                .putString(KEY_COIN_ID, value.id)
+                .putString(KEY_COIN_SYMBOL, value.symbol)
+                .putFloat(KEY_COIN_PRICE, value.price.toFloat())
+                .putFloat(KEY_COIN_1H, value.change1h.toFloat())
+                .putFloat(KEY_COIN_24H, value.change24h.toFloat())
+                .putLong(KEY_COIN_AT, value.fetchedAt)
+                .apply()
+        }
+
+    /** The coin whose market sets the weather. */
+    var coinId: String
+        get() = prefs.getString(KEY_COIN_CHOICE, "solana") ?: "solana"
+        set(value) = prefs.edit().putString(KEY_COIN_CHOICE, value).apply()
+
+    fun clear() {
+        val keepCoin = coinId
+        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).apply()
+    }
+
+    /**
+     * The wallet's signature over the Unchart message. It isn't secret (it signs a public text and moves
+     * nothing), and the program needs it to prove on chain that the world's seed came from this wallet.
+     */
+    val signature: ByteArray?
+        get() = prefs.getString(KEY_SIGNATURE, null)?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()
+
+    data class Saved(val dna: WorldDna, val address: String?, val demoIndex: Int?)
+
+    private companion object {
+        const val KEY_SEED = "seed"
+        const val KEY_ADDRESS = "address"
+        const val KEY_DEMO = "demo"
+        const val KEY_SIGNATURE = "signature"
+        const val KEY_MOOD = "mood"
+        const val KEY_LAST_SEEN = "last_seen"
+        const val KEY_COIN_ID = "coin_id"
+        const val KEY_COIN_SYMBOL = "coin_symbol"
+        const val KEY_COIN_PRICE = "coin_price"
+        const val KEY_COIN_1H = "coin_1h"
+        const val KEY_COIN_24H = "coin_24h"
+        const val KEY_COIN_AT = "coin_at"
+        const val KEY_COIN_CHOICE = "coin_choice"
+    }
+}
