@@ -76,13 +76,6 @@ float fbm2(float2 p) {
     return 0.65 * vnoise(p) + 0.35 * vnoise(p * 2.1 + float2(5.0, 3.0));
 }
 
-// The painting reveal: each part washes in where noise lets the pigment reach first.
-float bloomIn(float2 q, float k, float a, float b) {
-    float t = clamp((uReveal - a) / (b - a), 0.0, 1.0);
-    float n = fbm2(q * 3.0 + float2(k * 5.3, k * 2.1));
-    return smoothstep(n - 0.12, n + 0.12, t * 1.25 - 0.05);
-}
-
 float ridgeHeight(float x, float4 r, float sharp) {
     float n = fbm4(float2(x * r.z + r.w, r.w * 0.37));
     float peaks = 1.0 - abs(2.0 * n - 1.0);
@@ -91,7 +84,7 @@ float ridgeHeight(float x, float4 r, float sharp) {
 }
 
 float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, float k, float haze, float3 mistCol) {
-    float inside = smoothstep(0.0, 0.0035, h - q.y) * bloomIn(q, k + 1.0, 0.12 + k * 0.15, 0.5 + k * 0.13);
+    float inside = smoothstep(0.0, 0.0035, h - q.y);
     if (inside <= 0.0) {
         return col;
     }
@@ -112,7 +105,7 @@ float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, floa
     return mix(col, c, inside);
 }
 
-half4 main(float2 fragCoord) {
+float3 world(float2 fragCoord) {
     float2 uv = fragCoord / iResolution;
     float2 fc = fragCoord * (2400.0 / iResolution.y);
     float aspect = iResolution.x / iResolution.y;
@@ -129,7 +122,6 @@ half4 main(float2 fragCoord) {
 
     float3 col = mix(skyHor, skyTop, smoothstep(0.3, 1.0, q.y));
     col *= 0.92 + 0.16 * fbm4(q * float2(1.4, 2.8) + uNoise * 0.5);
-    col = mix(paper, col, bloomIn(q, 0.0, 0.0, 0.35));
 
     float star = step(0.9965, hash12(floor(fc * 0.5))) * smoothstep(0.55, 0.95, q.y) * uNight;
     col = mix(col, paper, star * 0.8);
@@ -137,7 +129,7 @@ half4 main(float2 fragCoord) {
     float2 sp = float2(uSunPos.x * aspect, uSunPos.y);
     float d = length(q - sp);
     float halo = exp(-max(d - uSunR, 0.0) / (uSunR * 1.8));
-    float sunIn = smoothstep(0.72, 1.0, uReveal);
+    float sunIn = 1.0;
     col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight * sunIn);
     float disk = smoothstep(uSunR, uSunR - 0.004, d + w.x * 0.012);
     float3 diskCol = sunCol * (0.92 + 0.12 * fbm2(q * 18.0));
@@ -148,7 +140,7 @@ half4 main(float2 fragCoord) {
     col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis * sunIn);
 
     float cn = fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
-    float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud * bloomIn(q, 7.0, 0.2, 0.55);
+    float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
     float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
     float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
     col = mix(col, mix(paper, skyTop, 0.25), cloud * 0.85);
@@ -182,7 +174,7 @@ half4 main(float2 fragCoord) {
             wcol = mix(wcol, paper, smoothstep(0.7, 0.9, rip) * 0.25);
             float glint = exp(-abs(q.x - sp.x) * 14.0) * smoothstep(0.55, 0.9, rip) * uLight;
             wcol = mix(wcol, sunCol, glint * 0.5);
-            col = mix(col, wcol, smoothstep(wl, wl - 0.004, q.y + w.y * 0.006) * bloomIn(q, 9.0, 0.6, 0.92));
+            col = mix(col, wcol, smoothstep(wl, wl - 0.004, q.y + w.y * 0.006));
         }
     }
 
@@ -199,7 +191,39 @@ half4 main(float2 fragCoord) {
     col *= 0.95 + 0.07 * g + 0.025 * fiber;
     col = mix(col, col * paper, 0.12);
     col *= 1.0 - 0.10 * smoothstep(0.4, 0.95, length(uv - 0.5));
-    return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
+    return clamp(col, 0.0, 1.0);
+}
+
+// The reveal, "pixels to pigment": the squares are data, the watercolor is your world. First your world appears
+// as a grid of squares, darker cells bigger, like a halftone chart. Then the watercolor washes over it cell by
+// cell, in a soft wave from left to right, the same gesture as the Unchart mark.
+half4 main(float2 fragCoord) {
+    float3 col = world(fragCoord);
+    if (uReveal < 1.0) {
+        float cellPx = 34.0 * iResolution.y / 2400.0;
+        float2 cell = floor(fragCoord / cellPx);
+        float2 center = (cell + 0.5) * cellPx;
+        float2 local = (fragCoord - center) / cellPx;
+        float3 cellCol = world(center);
+        float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
+        float n = hash12(cell + 3.1);
+        float2 uv = fragCoord / iResolution;
+        // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
+        float born = uv.x * 0.12 + n * 0.06;
+        float emerge = smoothstep(born, born + 0.12, uReveal);
+        float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
+        float edge = max(abs(local.x), abs(local.y));
+        float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
+        // They start in ink, as data, and take the world's colors just before the watercolor arrives.
+        float3 ink = float3(0.17, 0.15, 0.19);
+        float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
+        float3 paper = float3(uPaper.rgb);
+        float3 pixels = mix(paper, squareCol, square);
+        float wave = 0.36 + (uv.x * 0.72 + n * 0.22 + (1.0 - uv.y) * 0.06) * 0.56;
+        float wash = smoothstep(wave - 0.07, wave + 0.07, uReveal);
+        col = mix(pixels, col, wash);
+    }
+    return half4(half3(col), 1.0);
 }
 """
 

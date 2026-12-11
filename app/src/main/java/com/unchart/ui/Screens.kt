@@ -146,7 +146,7 @@ fun WorldScreen(
     val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
     LaunchedEffect(dna) {
         if (reveal.value < 1f) {
-            reveal.animateTo(1f, tween(3400, easing = LinearEasing))
+            reveal.animateTo(1f, tween(4200, easing = LinearEasing))
             onRevealDone()
         }
     }
