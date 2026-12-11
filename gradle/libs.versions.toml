@@ -1,5 +1,6 @@
 [versions]
 activityCompose = "1.13.0"
+backdrop = "2.0.2"
 agp = "9.3.2"
 composeBom = "2026.08.00"
 coreKtx = "1.19.0"
@@ -10,8 +11,10 @@ kotlin = "2.4.10"
 lifecycle = "2.11.0"
 multimult = "0.2.6"
 seekerConnect = "0.2.0"
+web3Solana = "0.3.1"
 
 [libraries]
+backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
@@ -31,6 +34,7 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 multimult = { group = "io.github.funkatronics", name = "multimult", version.ref = "multimult" }
 seeker-connect = { group = "com.solanamobile", name = "seeker-connect", version.ref = "seekerConnect" }
 seeker-connect-compose = { group = "com.solanamobile", name = "seeker-connect-compose", version.ref = "seekerConnect" }
+web3-solana = { group = "com.solanamobile", name = "web3-solana", version.ref = "web3Solana" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

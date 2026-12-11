@@ -5,16 +5,23 @@ plugins {
 
 android {
     namespace = "com.unchart"
-    compileSdk = 37
+    compileSdk {
+        // Backdrop 2.0.2 and Compose 1.13 need Android API 37.2.
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.unchart"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Weather proxy (Cloudflare Worker in /worker). Release points at the deployed Worker.
+        buildConfigField("String", "WEATHER_URL", "\"https://unchart-weather.parmelia.workers.dev\"")
     }
 
     buildTypes {
@@ -31,14 +38,22 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging {
+        // Compress dex inside the APK so the test build is small enough to share.
+        dex {
+            useLegacyPackaging = true
+        }
+    }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.backdrop)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -50,6 +65,7 @@ dependencies {
     implementation(libs.multimult)
     implementation(libs.seeker.connect)
     implementation(libs.seeker.connect.compose)
+    implementation(libs.web3.solana)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
