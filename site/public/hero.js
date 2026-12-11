@@ -79,9 +79,9 @@
   // Timeline, in seconds. The first run builds the chart; then it loops from LOOP_START to LOOP_END.
   var FALL = 2.6, FALL_DUR = 1.2, PAINT_IN = [3.6, 4.9], ABSORB = 3.9, ABSORB_DUR = 0.9, SUN = [3.3, 4.7];
   var RETURN = 10.5, RISE = 10.9, RISE_DUR = 1.1, SUN_BACK = [11.0, 12.1];
-  var LOOP_START = 2.0, LOOP_END = 12.3;
+  var LOOP_START = 2.0, LOOP_END = 13.0;
   var moods = [
-    [0, 0, 0, 1, VIOLET], [6.3, 0, 0, 1, VIOLET], [7.1, 8, -14, 1.08, PEACH], [8.5, 8, -14, 1.08, PEACH],
+    [0, 0, 0, 1, VIOLET], [6.3, 0, 0, 1, VIOLET], [6.7, 4, -7, 1.04, LILAC], [7.1, 8, -14, 1.08, PEACH], [8.5, 8, -14, 1.08, PEACH],
     [9.3, -12, 36, 0.92, MIST], [10.5, -12, 36, 0.92, MIST], [11.6, 0, 0, 1, VIOLET], [99, 0, 0, 1, VIOLET],
   ];
   function mood(t) {
