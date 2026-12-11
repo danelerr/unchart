@@ -1,32 +1,36 @@
 package com.unchart
 
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.unchart.ui.theme.UnchartTheme
-import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
+import com.unchart.ui.WelcomeScreen
+import com.unchart.ui.WorldScreen
+import com.unchart.ui.theme.UnchartTheme
+import com.unchart.wallpaper.UnchartWallpaperService
 
 class MainActivity : ComponentActivity() {
+
+    /** Opens the system preview for our live wallpaper, where the user confirms it. */
+    private fun openWallpaperPicker() {
+        val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(this, UnchartWallpaperService::class.java))
+        startActivity(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModels<MainViewModel>().value.refreshMarket()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -36,87 +40,30 @@ class MainActivity : ComponentActivity() {
                 val viewModel: MainViewModel = viewModel()
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    WalletScreen(
+                if (state.dna == null) {
+                    WelcomeScreen(
                         state = state,
-                        onConnect = { viewModel.connect(this) },
-                        onSignMessage = { viewModel.signMessage(this, "Hello from Unchart!") },
-                        onDisconnect = { viewModel.disconnect() },
-                        modifier = Modifier.padding(innerPadding),
+                        onPaint = { viewModel.paint(this) },
+                        onExplore = viewModel::explore,
+                    )
+                } else {
+                    WorldScreen(
+                        state = state,
+                        onPreview = viewModel::preview,
+                        onNextDemo = viewModel::nextDemo,
+                        onSetWallpaper = ::openWallpaperPicker,
+                        onSignOut = viewModel::signOut,
+                        onRevealDone = viewModel::revealDone,
+                        onOpenTokens = viewModel::openTokens,
+                        onChooseToken = viewModel::chooseToken,
+                        onCloseTokens = viewModel::closeTokens,
+                        onFreeze = { viewModel.freeze(this) },
+                        onCloseFrozen = viewModel::closeFrozen,
+                        onOpenUrl = { url -> startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) },
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)
             }
         }
-    }
-}
-
-@Composable
-fun WalletScreen(
-    state: WalletUiState,
-    onConnect: () -> Unit,
-    onSignMessage: () -> Unit,
-    onDisconnect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "Unchart + Seeker Connect",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        if (state.address == null) {
-            SeekerConnectButton(onClick = onConnect, enabled = !state.isLoading)
-        } else {
-            Text(
-                text = "Connected: ${state.address.take(4)}…${state.address.takeLast(4)}",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Button(onClick = onSignMessage, enabled = !state.isLoading) {
-                Text("Sign message")
-            }
-            OutlinedButton(onClick = onDisconnect, enabled = !state.isLoading) {
-                Text("Disconnect")
-            }
-        }
-        state.message?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun WalletScreenDisconnectedPreview() {
-    UnchartTheme {
-        WalletScreen(
-            state = WalletUiState(),
-            onConnect = {},
-            onSignMessage = {},
-            onDisconnect = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun WalletScreenConnectedPreview() {
-    UnchartTheme {
-        WalletScreen(
-            state = WalletUiState(address = "Ho5vmods3ZvjAegHJ8mZTnDa1zbp2Rw4HDNy8Ni2bjfU"),
-            onConnect = {},
-            onSignMessage = {},
-            onDisconnect = {},
-        )
     }
 }
