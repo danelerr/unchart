@@ -19,3 +19,5 @@ local.properties
 # Solana program build output
 program/target/
 scripts/node_modules/
+site/public/unchart.apk
+site/.wrangler/

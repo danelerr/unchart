@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.unchart",
+      "sha256_cert_fingerprints": [
+        "E5:A9:B1:9B:47:CC:75:2E:7B:4C:98:AD:D0:C1:1E:F9:C5:E0:B8:3C:F2:65:0A:2A:E9:85:24:86:9F:C9:10:8A"
+      ]
+    }
+  }
+]

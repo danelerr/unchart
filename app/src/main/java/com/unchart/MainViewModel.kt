@@ -57,10 +57,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Seeker Connect from the official template (Mobile Wallet Adapter underneath):
     // https://docs.solanamobile.com/android-native/using_mobile_wallet_adapter
-    // TODO: point the identity at Unchart's own domain with a Digital Asset Links file.
+    // The identity points at Unchart's site, which serves the Digital Asset Links file wallets use to verify
+    // that this app really is Unchart (site/public/.well-known/assetlinks.json).
     private val seekerConnect = SeekerConnect(
         SeekerConnectConfig(
-            identity = DappIdentity("Unchart", "https://unchart.app", "favicon.ico"),
+            identity = DappIdentity("Unchart", "https://unchart.parmelia.workers.dev", "icon-192.png"),
             chain = "solana:devnet",
         ),
         MwaSeekerLink(application),

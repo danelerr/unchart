@@ -1,0 +1,9 @@
+{
+	// Unchart's site: landing page, Digital Asset Links for wallet verification, and the app icon.
+	// Static assets only: https://developers.cloudflare.com/workers/static-assets/
+	"name": "unchart",
+	"compatibility_date": "2026-12-01",
+	"assets": {
+		"directory": "./public"
+	}
+}
