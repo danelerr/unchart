@@ -1,6 +1,7 @@
 package com.unchart
 
 import android.app.WallpaperManager
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -16,6 +17,8 @@ import com.unchart.ui.WelcomeScreen
 import com.unchart.ui.WorldScreen
 import com.unchart.ui.theme.UnchartTheme
 import com.unchart.wallpaper.UnchartWallpaperService
+import com.unchart.widget.MarketWorker
+import com.unchart.widget.WindowWidgetReceiver
 
 class MainActivity : ComponentActivity() {
 
@@ -26,6 +29,14 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
+    /** Asks the launcher to place the Window widget (the system shows its own confirmation). */
+    private fun pinWindowWidget() {
+        val manager = AppWidgetManager.getInstance(this)
+        if (manager.isRequestPinAppWidgetSupported) {
+            manager.requestPinAppWidget(ComponentName(this, WindowWidgetReceiver::class.java), null, null)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         viewModels<MainViewModel>().value.refreshMarket()
@@ -34,6 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        MarketWorker.schedule(this)
 
         setContent {
             UnchartTheme {
@@ -60,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         onFreeze = { viewModel.freeze(this) },
                         onCloseFrozen = viewModel::closeFrozen,
                         onOpenUrl = { url -> startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) },
+                        onAddWidget = ::pinWindowWidget,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

@@ -29,6 +29,30 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".widget.WindowWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_window_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_window" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SealWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_seal_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_seal" />
+        </receiver>
+
         <service
             android:name=".wallpaper.UnchartWallpaperService"
             android:exported="true"

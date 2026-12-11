@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +130,7 @@ fun WorldScreen(
     onFreeze: () -> Unit,
     onCloseFrozen: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onAddWidget: () -> Unit,
 ) {
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
@@ -245,13 +247,11 @@ fun WorldScreen(
                 state.message?.let {
                     Text(it, modifier = Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg))
                 }
-                if (state.demoIndex != null) {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onNextDemo),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("Show me another world", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.85f)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (state.demoIndex != null) {
+                        TextAction("Another world", fg, onNextDemo)
                     }
+                    TextAction("Add widget", fg, onAddWidget)
                 }
                 Text(
                     "Market data by CoinGecko",
@@ -411,6 +411,16 @@ private fun animateWeather(target: Weather): Weather {
 }
 
 @Composable
+private fun TextAction(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = color.copy(alpha = 0.85f)))
+    }
+}
+
+@Composable
 private fun MoodChoice(mood: Mood, selected: Boolean, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     Row(
         Modifier
@@ -419,7 +429,8 @@ private fun MoodChoice(mood: Mood, selected: Boolean, color: androidx.compose.ui
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).background(mood.sun, CircleShape))
+        // A thin ring keeps the grey Mist dot visible on light glass.
+        Box(Modifier.size(11.dp).background(mood.sun, CircleShape).border(1.dp, color.copy(alpha = 0.35f), CircleShape))
         Text(
             mood.label,
             modifier = Modifier.padding(start = 8.dp),

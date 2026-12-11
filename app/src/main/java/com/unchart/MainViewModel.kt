@@ -20,6 +20,7 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
+import com.unchart.widget.Widgets
 import kotlinx.coroutines.Job
 import com.unchart.world.Mood
 import com.unchart.world.WorldDna
@@ -140,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.coin = coin
         store.mood = MarketWeather.mood(coin)
         _uiState.update { it.copy(coin = coin) }
+        viewModelScope.launch { Widgets.refresh(getApplication()) }
     }
 
     /**
@@ -159,6 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val signature = WorldDna.signatureFrom(signed)
             val dna = WorldDna.fromSignature(signature)
             store.save(dna, address, demoIndex = null, signature = signature)
+            Widgets.refresh(getApplication())
             _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true) }
         }
     }
@@ -198,6 +201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun showDemo(index: Int) {
         val dna = WorldDna.demo(index)
         store.save(dna, address = null, demoIndex = index)
+        viewModelScope.launch { Widgets.refresh(getApplication()) }
         _uiState.update { it.copy(dna = dna, demoIndex = index, justPainted = true, message = null) }
     }
 

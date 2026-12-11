@@ -10,6 +10,7 @@ import com.unchart.SeedStore
 import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
+import com.unchart.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,6 +119,7 @@ class UnchartWallpaperService : WallpaperService() {
                 val fresh = runCatching { MarketClient.fetch(listOf(store.coinId)).firstOrNull() }.getOrNull() ?: return@launch
                 store.coin = fresh
                 store.mood = MarketWeather.mood(fresh)
+                Widgets.refresh(this@UnchartWallpaperService)
                 if (visible) onVisibilityChanged(true)
             }
         }

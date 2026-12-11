@@ -7,6 +7,7 @@ else has, and the market sets its weather: when the token you follow falls, your
 recovers, color comes back. You glance at your phone and you know how the day is going, without opening a chart.
 
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
+Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev)
 
 ---
 
@@ -35,6 +36,9 @@ flowchart LR
    weather you last saw to the current one, and then stays still to save battery.
 4. **Freeze this moment.** One tap records the moment on Solana with Unchart's own program, which also proves on
    chain that the world's seed came from your signature. Unchart pays the fees; you only sign.
+5. **Widgets.** *Window* shows your world with today's weather, from a strip to a large window; *Seal* shows it in
+   a small circle with the day's change. They refresh when the app or the wallpaper reads the market, and every
+   30 minutes with WorkManager.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
@@ -78,6 +82,17 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
 | Sponsored freeze through the Worker | ok · [tx](https://explorer.solana.com/tx/4Xw8cg8QFwdvG3vM1EyALdRWMGY2uEyob1PQzqSeow3FepKWLQQbn37CM5gKc99MqgdKW6Hmve3u12uLseXpm5S5?cluster=devnet) |
 | Worker asked to sign an extra transfer out of the sponsor | refused |
 | Freeze from the app (Seeker Connect + Fake Wallet, emulator) | ok · [tx](https://explorer.solana.com/tx/4JWjXjQPeD4cLSV2fNy2jWZ8Cb8oQ7z25hGGTK4UTK6o4EfDJ3YhrpqTHyw4UcoSGZzKe85HHBSaJJLGdwVSioMJ?cluster=devnet) |
+
+### Seeker
+
+- **Your .skr name signs the painting.** The Worker reads the wallet's primary `.skr` name and its Seeker Genesis
+  Token from mainnet with Solana Mobile's [`skr-domain`](https://github.com/solana-mobile/skr-js) and
+  `skr-genesis-token`. The app, the wallpaper and each frozen moment are signed with the name, like a painter signs
+  a canvas.
+- **Seeker Genesis holders get a gold sun.** A thin gold-leaf rim around the sun, drawn by the shader, and the
+  Genesis number next to the seed.
+- **Verified in the wallet.** The app's identity points at [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev),
+  which serves its Digital Asset Links file, so wallets show Unchart as verified.
 
 ### Wallet
 
@@ -157,6 +172,8 @@ upgradeable loader by script.
 | `app/src/main/java/com/unchart/ui/` | Screens, liquid glass, fonts |
 | `program/` | The Unchart program (Rust) |
 | `worker/` | CoinGecko proxy and freeze sponsor (Cloudflare Worker) |
+| `app/src/main/java/com/unchart/widget/` | Glance widgets and the 30-minute market refresh |
+| `site/` | Landing page, Digital Asset Links and icon (Cloudflare static assets) |
 | `scripts/` | Program upgrade and devnet tests |
 | `DECISIONES.md` | Every technical decision with the doc that backs it (Spanish) |
 
