@@ -41,6 +41,8 @@ data class UiState(
     val coin: Coin? = null,
     /** A weather the user taps to preview. Null means the live market weather. */
     val preview: Mood? = null,
+    /** The token's last seven days, hour by hour, while they play as weather. */
+    val week: List<Coin>? = null,
     /** The token sheet: open or not, and the latest reading of every token. */
     val choosingToken: Boolean = false,
     val tokens: List<Coin> = emptyList(),
@@ -134,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun chooseToken(coin: Coin) {
         store.coinId = coin.id
         useCoin(coin)
-        _uiState.update { it.copy(choosingToken = false, preview = null) }
+        _uiState.update { it.copy(choosingToken = false, preview = null, week = null) }
     }
 
     private fun useCoin(coin: Coin) {
@@ -208,8 +210,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Tapping the live weather again clears the preview. */
     fun preview(mood: Mood) = _uiState.update {
         val live = it.coin?.let(MarketWeather::mood)
-        it.copy(preview = if (mood == live || mood == it.preview) null else mood)
+        it.copy(preview = if (mood == live || mood == it.preview) null else mood, week = null)
     }
+
+    /** Plays the token's last seven days as weather. A second tap goes back to now. */
+    fun replayWeek() {
+        val state = _uiState.value
+        if (state.week != null) return replayDone()
+        val coin = state.coin ?: return
+        viewModelScope.launch {
+            runCatching { MarketClient.week(coin.id, coin.symbol) }
+                .onSuccess { week -> if (week.size > 1) _uiState.update { it.copy(week = week, preview = null) } }
+                .onFailure { _uiState.update { it.copy(message = "Couldn't read the last week. Try again.") } }
+        }
+    }
+
+    fun replayDone() = _uiState.update { it.copy(week = null) }
 
     fun revealDone() = _uiState.update { it.copy(justPainted = false) }
 

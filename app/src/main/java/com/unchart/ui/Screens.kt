@@ -45,9 +45,17 @@ import com.unchart.market.TOKENS
 import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val Serif = Fraunces
 private val Mono = PlexMono
+
+/** Seven days of market in twelve seconds, about 70 ms an hour. */
+private const val REPLAY_MS = 12_000
+private val ReplayHour = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault())
 
 @Composable
 fun WelcomeScreen(
@@ -120,6 +128,8 @@ fun WelcomeScreen(
 fun WorldScreen(
     state: UiState,
     onPreview: (Mood) -> Unit,
+    onReplay: () -> Unit,
+    onReplayDone: () -> Unit,
     onNextDemo: () -> Unit,
     onSetWallpaper: () -> Unit,
     onSignOut: () -> Unit,
@@ -137,10 +147,27 @@ fun WorldScreen(
     val dark = dna.palette.night
     val fg = if (dark) Paper else Ink
 
+    // The replay walks the last seven days hour by hour, blending each hour's weather into the next.
+    val week = state.week
+    val weekWeather = remember(week) { week?.map(MarketWeather::weather) }
+    val replay = remember(week) { Animatable(0f) }
+    LaunchedEffect(week) {
+        if (week != null) {
+            replay.animateTo(1f, tween(REPLAY_MS, easing = LinearEasing))
+            onReplayDone()
+        }
+    }
+    val position = replay.value * ((week?.size ?: 1) - 1)
+    val hour = week?.getOrNull(position.toInt())
+    val replayed = weekWeather?.let { w ->
+        Weather.lerp(w[position.toInt()], w[minOf(position.toInt() + 1, w.lastIndex)], position % 1f)
+    }
+
     val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
-    val shownMood = state.preview ?: liveMood
+    val shownMood = hour?.let(MarketWeather::mood) ?: state.preview ?: liveMood
     val target = state.preview?.let(Weather::of) ?: state.coin?.let(MarketWeather::weather) ?: Weather.Clear
-    val shown = animateWeather(target)
+    val animated = animateWeather(target)
+    val shown = replayed ?: animated
 
     // The reveal: your signature paints the world on blank paper, sky first, the sun last.
     val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
@@ -211,6 +238,7 @@ fun WorldScreen(
                 ) {
                     Text(
                         when {
+                            hour != null -> "${ReplayHour.format(Instant.ofEpochMilli(hour.fetchedAt))} · ${MarketWeather.line(hour)}"
                             state.preview != null -> "Preview · tap it again to go back to live"
                             state.coin != null -> MarketWeather.line(state.coin)
                             else -> "Reading the market…"
@@ -222,6 +250,20 @@ fun WorldScreen(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Mood.entries.forEach { mood -> MoodChoice(mood, selected = mood == shownMood, color = fg, onClick = { onPreview(mood) }) }
+                }
+                if (state.coin != null) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button, onClick = onReplay),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            if (week != null) "Back to now" else "Replay the last 7 days ›",
+                            style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = fg),
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassButton(

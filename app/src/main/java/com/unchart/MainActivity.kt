@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
                     WorldScreen(
                         state = state,
                         onPreview = viewModel::preview,
+                        onReplay = viewModel::replayWeek,
+                        onReplayDone = viewModel::replayDone,
                         onNextDemo = viewModel::nextDemo,
                         onSetWallpaper = ::openWallpaperPicker,
                         onSignOut = viewModel::signOut,

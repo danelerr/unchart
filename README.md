@@ -31,7 +31,8 @@ flowchart LR
    hand-made palettes, three or four ridge lines, water, clouds and where the sun sits.
 2. **The market sets the weather.** A 5 % move in 24 hours is the full swing: a drop fades the world into
    **Mist** (grey, low sun), a flat day is **Clear**, a rise brings **Bloom** (warm, saturated, high sun). Fast
-   moves in the last hour add rain. You pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC.
+   moves in the last hour add rain. You pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC. **Replay the
+   last 7 days** plays the token's week, hour by hour, as twelve seconds of weather over your world.
 3. **It lives on your home screen.** The live wallpaper plays a short transition each time you unlock, from the
    weather you last saw to the current one, and then stays still to save battery.
 4. **Freeze this moment.** One tap records the moment on Solana with Unchart's own program, which also proves on
@@ -107,9 +108,12 @@ The API key never ships in the app. A Cloudflare Worker ([`worker/`](worker/src/
 and serves `/weather?ids=…`, built on
 [`/coins/markets`](https://docs.coingecko.com/reference/coins-markets) with
 `price_change_percentage=1h,24h`. Answers are cached for one minute, so every phone shares the same few upstream
-calls. The app reads the 24 h change (light, color, sun height) and the 1 h change (rain). If the Worker can't be
-reached, the app falls back to CoinGecko's public endpoint, which needs no key. Data is attributed in the app as
-"Market data by CoinGecko".
+calls. The app reads the 24 h change (light, color, sun height) and the 1 h change (rain). For the week replay the
+Worker also serves `/history?id=…`, built on
+[`/coins/{id}/market_chart`](https://docs.coingecko.com/reference/coins-id-market-chart) with `days=8` (hourly
+prices, cached ten minutes); the app turns each hour into its 1 h and 24 h change and paints it as weather. If the
+Worker can't be reached, the app falls back to CoinGecko's public endpoints, which need no key. Data is attributed in
+the app as "Market data by CoinGecko".
 
 ## Battery
 

@@ -11,13 +11,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
 
-/** One coin as the Unchart proxy returns it (data from CoinGecko). */
+/** One reading of a coin from CoinGecko: the latest one, or an hour of the past week. */
 data class Coin(
     val id: String,
     val symbol: String,
     val price: Double,
     val change1h: Double,
     val change24h: Double,
+    /** When the reading is from, in epoch milliseconds. */
     val fetchedAt: Long,
 )
 
@@ -70,6 +71,35 @@ object MarketClient {
                 r.optDouble("price_change_percentage_24h_in_currency", r.optDouble("price_change_percentage_24h", 0.0)), now)
         }
     }
+
+    /**
+     * The last seven days of a coin, hour by hour, with the same fallback as [fetch]. It asks for eight days so
+     * the first hour already has a 24 h change. CoinGecko returns hourly prices for 2 to 90 days:
+     * https://docs.coingecko.com/reference/coins-id-market-chart
+     */
+    suspend fun week(id: String, symbol: String): List<Coin> = withContext(Dispatchers.IO) {
+        val body = runCatching { get("${BuildConfig.WEATHER_URL}/history?id=$id") }
+            .getOrElse { get("https://api.coingecko.com/api/v3/coins/$id/market_chart?vs_currency=usd&days=8") }
+        val prices = JSONObject(body).getJSONArray("prices")
+        hours(id, symbol, (0 until prices.length()).map { i -> prices.getJSONArray(i).let { it.getLong(0) to it.getDouble(1) } })
+    }
+
+    /** Each hour of the last seven days, compared with the hour before and with the price a day earlier. */
+    internal fun hours(id: String, symbol: String, prices: List<Pair<Long, Double>>): List<Coin> {
+        if (prices.size < 2) return emptyList()
+        val start = prices.last().first - 7 * DAY_MS
+        var dayAgo = 0
+        return (1 until prices.size).mapNotNull { i ->
+            val (time, price) = prices[i]
+            while (prices[dayAgo + 1].first <= time - DAY_MS) dayAgo++
+            if (time < start) return@mapNotNull null
+            Coin(id, symbol, price, percent(prices[i - 1].second, price), percent(prices[dayAgo].second, price), time)
+        }
+    }
+
+    private fun percent(from: Double, to: Double) = (to / from - 1) * 100
+
+    private const val DAY_MS = 86_400_000L
 
     private fun get(url: String): String {
         val connection = URL(url).openConnection() as HttpURLConnection
