@@ -15,3 +15,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Solana program build output
+program/target/
+scripts/node_modules/

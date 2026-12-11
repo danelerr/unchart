@@ -1,0 +1,14 @@
+{
+  "name": "unchart-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test-program": "tsx test-program.ts"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.98.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}
