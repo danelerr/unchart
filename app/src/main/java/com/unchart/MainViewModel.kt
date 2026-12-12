@@ -49,6 +49,10 @@ data class UiState(
     /** The wallet's .skr name and Genesis Token, when it has them. */
     val seeker: SeekerIdentity? = null,
     val freezing: Boolean = false,
+    /** The sheet that explains freezing before the wallet opens. */
+    val askingFreeze: Boolean = false,
+    /** The first-run story over the painting: 0..3, or null when it isn't showing. */
+    val storyStep: Int? = null,
     /** True right after a new world is painted, so the screen plays the reveal once. */
     val justPainted: Boolean = false,
     val busy: Boolean = false,
@@ -145,19 +149,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Two taps, like the official template: the first connects the wallet, the second signs.
-     * Chaining both without a tap in between doesn't give Android time to bring the wallet back.
+     * One tap, one wallet session: Seeker Connect's transact authorizes (or reuses the authorization) and signs
+     * in the same session, so the wallet opens once and asks for both in a row.
      */
     fun paint(host: ComponentActivity) = host.lifecycleScope.launch {
         perform {
-            val address = _uiState.value.address
-            if (address == null) {
-                seekerConnect.connect(host)
-                return@perform
+            val (address, signed) = seekerConnect.transact(host) { auth ->
+                val account = auth.accounts.first().address
+                account to signMessages(listOf(account), listOf(WorldDna.SIGN_MESSAGE.encodeToByteArray())).single()
             }
-            val signed = seekerConnect
-                .signMessages(host, listOf(address), listOf(WorldDna.SIGN_MESSAGE.encodeToByteArray()))
-                .single()
             val signature = WorldDna.signatureFrom(signed)
             val dna = WorldDna.fromSignature(signature)
             store.save(dna, address, demoIndex = null, signature = signature)
@@ -176,7 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(message = "Sign your world once more to freeze moments.") }
             return@launch
         }
-        _uiState.update { it.copy(freezing = true, message = null) }
+        _uiState.update { it.copy(freezing = true, askingFreeze = false, message = null) }
         try {
             val frozen = FreezeClient.freeze(address, signature, coin, MarketWeather.mood(coin)) { tx ->
                 seekerConnect.signTransactions(host, listOf(tx)).single()
@@ -211,7 +211,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(preview = if (mood == live || mood == it.preview) null else mood)
     }
 
-    fun revealDone() = _uiState.update { it.copy(justPainted = false) }
+    fun revealDone() {
+        _uiState.update { it.copy(justPainted = false) }
+        if (!store.storySeen) startStory()
+    }
+
+    private var storyJob: Job? = null
+
+    fun startStory() = _uiState.update { it.copy(storyStep = 0, preview = null) }
+
+    fun nextStory() {
+        val step = (_uiState.value.storyStep ?: return) + 1
+        _uiState.update { it.copy(storyStep = step) }
+        storyJob?.cancel()
+        if (step == 2) {
+            // Show the weather instead of describing it: a falling day, a rising day, then today again.
+            storyJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(700)
+                _uiState.update { it.copy(preview = Mood.Mist) }
+                kotlinx.coroutines.delay(2200)
+                _uiState.update { it.copy(preview = Mood.Bloom) }
+                kotlinx.coroutines.delay(2200)
+                _uiState.update { it.copy(preview = null) }
+            }
+        } else {
+            _uiState.update { it.copy(preview = null) }
+        }
+    }
+
+    fun skipStory() {
+        storyJob?.cancel()
+        store.storySeen = true
+        _uiState.update { it.copy(storyStep = null, preview = null) }
+    }
+
+    fun askFreeze() = _uiState.update { it.copy(askingFreeze = true, message = null) }
+
+    fun cancelFreeze() = _uiState.update { it.copy(askingFreeze = false) }
 
     fun signOut() = viewModelScope.launch {
         runCatching { seekerConnect.disconnect() }

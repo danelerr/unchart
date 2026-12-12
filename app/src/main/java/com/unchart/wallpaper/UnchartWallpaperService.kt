@@ -137,7 +137,7 @@ class UnchartWallpaperService : WallpaperService() {
             val holder = surfaceHolder
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return
             try {
-                painter.update(dna, weather, canvas.width.toFloat(), canvas.height.toFloat(), timeSeconds, genesis = seeker?.isGenesis == true)
+                painter.update(dna, weather, canvas.width.toFloat(), canvas.height.toFloat(), timeSeconds, genesis = seeker?.isGenesis == true, horizon = store.coin?.horizon)
                 canvas.drawPaint(paint)
                 // The painter's signature: the wallet's .skr name, low on the right like on a canvas.
                 seeker?.domain?.let { name ->

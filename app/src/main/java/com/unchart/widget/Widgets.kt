@@ -84,7 +84,7 @@ private fun worldImage(context: Context, world: WidgetWorld, size: DpSize): Imag
     val w = (size.width.value * density * scale).roundToInt().coerceAtLeast(64)
     val h = (size.height.value * density * scale).roundToInt().coerceAtLeast(64)
     val bitmap = remember(world, w, h) {
-        WorldSnapshot.render(world.dna, world.weather, w, h, genesis = world.seeker?.isGenesis == true)
+        WorldSnapshot.render(world.dna, world.weather, w, h, genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon)
     }
     return ImageProvider(bitmap)
 }

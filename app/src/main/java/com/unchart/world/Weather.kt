@@ -3,11 +3,14 @@ package com.unchart.world
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-/** The three moods of a world. The sun's height and color follow the market. */
+/**
+ * The three moods of a world, named in plain weather words people already know.
+ * A falling market brings fog, a flat one a clear sky, a rising one the sun.
+ */
 enum class Mood(val label: String, val sun: Color) {
-    Mist("Mist", Color(0xFFA9ADB6)),
+    Mist("Foggy", Color(0xFFA9ADB6)),
     Clear("Clear", Color(0xFF7C7FAE)),
-    Bloom("Bloom", Color(0xFFE8B79B)),
+    Bloom("Sunny", Color(0xFFE8B79B)),
 }
 
 /**

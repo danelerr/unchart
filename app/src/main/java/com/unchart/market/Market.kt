@@ -19,6 +19,11 @@ data class Coin(
     val change1h: Double,
     val change24h: Double,
     val fetchedAt: Long,
+    val change7d: Double = 0.0,
+    /** The last 7 days, 56 points between 0 and 1 (CoinGecko sparkline): the farthest ridge of the world. */
+    val horizon: FloatArray = FloatArray(0),
+    /** The coin's icon, from CoinGecko. */
+    val image: String? = null,
 )
 
 /** Tokens a user can pick to set the weather. Ids are CoinGecko coin ids. */
@@ -53,8 +58,12 @@ object MarketClient {
         val now = System.currentTimeMillis()
         return (0 until coins.length()).map { i ->
             val c = coins.getJSONObject(i)
+            val h = c.optJSONArray("horizon")
             Coin(c.getString("id"), c.getString("symbol").uppercase(), c.optDouble("price", 0.0),
-                c.optDouble("change1h", 0.0), c.optDouble("change24h", 0.0), now)
+                c.optDouble("change1h", 0.0), c.optDouble("change24h", 0.0), now,
+                change7d = c.optDouble("change7d", 0.0),
+                horizon = FloatArray(h?.length() ?: 0) { j -> h!!.optDouble(j, 0.5).toFloat() },
+                image = c.optString("image").takeIf { it.startsWith("https://") })
         }
     }
 
@@ -90,17 +99,19 @@ object MarketClient {
  * into Mist, a rise brings it to Bloom. Fast moves in the last hour add rain.
  */
 object MarketWeather {
-    private const val FULL_SWING = 5.0
+    /** A 4% day is the full swing; the square root makes 1-2% days already visible, as they feel in crypto. */
+    private const val FULL_SWING = 4.0
 
-    fun score(coin: Coin): Float = (coin.change24h / FULL_SWING).coerceIn(-1.0, 1.0).toFloat()
+    fun score(coin: Coin): Float {
+        val x = (coin.change24h / FULL_SWING).coerceIn(-1.0, 1.0)
+        return (Math.signum(x) * Math.sqrt(abs(x))).toFloat()
+    }
 
-    fun mood(coin: Coin): Mood {
-        val s = score(coin)
-        return when {
-            s <= -0.3f -> Mood.Mist
-            s >= 0.3f -> Mood.Bloom
-            else -> Mood.Clear
-        }
+    /** Foggy below -1%, sunny above +1%: the word always matches what the world shows. */
+    fun mood(coin: Coin): Mood = when {
+        coin.change24h <= -1.0 -> Mood.Mist
+        coin.change24h >= 1.0 -> Mood.Bloom
+        else -> Mood.Clear
     }
 
     fun weather(coin: Coin): Weather {
@@ -113,6 +124,11 @@ object MarketWeather {
     fun change(coin: Coin): String {
         val sign = if (coin.change24h >= 0) "+" else "−"
         return "$sign${"%.1f".format(abs(coin.change24h))}%"
+    }
+
+    fun change7d(coin: Coin): String {
+        val sign = if (coin.change7d >= 0) "+" else "−"
+        return "$sign${"%.1f".format(abs(coin.change7d))}%"
     }
 
     fun line(coin: Coin): String = "${coin.symbol} ${change(coin)} · 24h"

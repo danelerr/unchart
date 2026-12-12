@@ -61,7 +61,6 @@ class MainActivity : ComponentActivity() {
                 } else {
                     WorldScreen(
                         state = state,
-                        onPreview = viewModel::preview,
                         onNextDemo = viewModel::nextDemo,
                         onSetWallpaper = ::openWallpaperPicker,
                         onSignOut = viewModel::signOut,
@@ -69,10 +68,15 @@ class MainActivity : ComponentActivity() {
                         onOpenTokens = viewModel::openTokens,
                         onChooseToken = viewModel::chooseToken,
                         onCloseTokens = viewModel::closeTokens,
+                        onAskFreeze = viewModel::askFreeze,
                         onFreeze = { viewModel.freeze(this) },
+                        onCancelFreeze = viewModel::cancelFreeze,
                         onCloseFrozen = viewModel::closeFrozen,
                         onOpenUrl = { url -> startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) },
                         onAddWidget = ::pinWindowWidget,
+                        onStoryNext = viewModel::nextStory,
+                        onStorySkip = viewModel::skipStory,
+                        onHowItWorks = viewModel::startStory,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

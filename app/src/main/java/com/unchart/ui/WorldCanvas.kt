@@ -27,6 +27,7 @@ fun WorldCanvas(
     /** 0 = blank paper, 1 = fully painted. */
     reveal: Float = 1f,
     genesis: Boolean = false,
+    horizon: FloatArray? = null,
 ) {
     val painter = remember { WorldPainter() }
     val brush = remember(painter) { ShaderBrush(painter.shader) }
@@ -44,7 +45,7 @@ fun WorldCanvas(
 
     Box(
         modifier.drawBehind {
-            painter.update(dna, weather, size.width, size.height, time.floatValue, reveal, genesis)
+            painter.update(dna, weather, size.width, size.height, time.floatValue, reveal, genesis, horizon)
             drawRect(brush)
         },
     )

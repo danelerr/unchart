@@ -34,6 +34,8 @@ uniform float uCloud;
 uniform float uNight;
 uniform float uReveal;
 uniform float uGenesis;
+uniform float uHorizonMix;
+uniform shader uHorizon;
 uniform float2 uNoise;
 layout(color) uniform half4 uSkyTop;
 layout(color) uniform half4 uSkyHorizon;
@@ -81,6 +83,14 @@ float ridgeHeight(float x, float4 r, float sharp) {
     float peaks = 1.0 - abs(2.0 * n - 1.0);
     float shape = mix(n, peaks, sharp);
     return r.x + r.y * (shape - 0.5) * 2.0;
+}
+
+// The farthest ridge can be the last 7 days of the token you follow (CoinGecko sparkline, 56 points in a
+// 56x1 texture): the chart is still there, unchart-ed into mountains. Mountain noise keeps it a landscape.
+float horizonRidge(float x01, float4 r) {
+    float week = uHorizon.eval(float2(clamp(x01, 0.0, 1.0) * 56.0, 0.5)).r;
+    float detail = fbm4(float2(x01 * 18.0 + r.w, 7.0)) - 0.5;
+    return r.x + r.y * 1.25 * ((week - 0.5) * 2.0) + detail * 0.018;
 }
 
 float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, float k, float haze, float3 mistCol) {
@@ -146,7 +156,7 @@ float3 world(float2 fragCoord) {
     col = mix(col, mix(paper, skyTop, 0.25), cloud * 0.85);
     col *= 1.0 - 0.06 * cloudEdge * cloudMask;
 
-    float h0 = ridgeHeight(q.x, uRidge0, 1.0);
+    float h0 = mix(ridgeHeight(q.x, uRidge0, 1.0), horizonRidge(q.x / aspect, uRidge0), uHorizonMix);
     float h1 = ridgeHeight(q.x, uRidge1, 0.6);
     float h2 = ridgeHeight(q.x, uRidge2, 0.2);
     float h3 = ridgeHeight(q.x, uRidge3, 0.0);
@@ -229,11 +239,30 @@ half4 main(float2 fragCoord) {
 
 private val PAPER = Color(0xFFF2ECE1)
 
-/** Keeps one RuntimeShader and feeds it a world, a weather and the clock. */
+/** Keeps one RuntimeShader and feeds it a world, a weather, the week's horizon and the clock. */
 class WorldPainter {
     val shader = RuntimeShader(WORLD_SHADER)
+    private val horizonBitmap = android.graphics.Bitmap.createBitmap(56, 1, android.graphics.Bitmap.Config.ARGB_8888)
+    private var horizonShown: FloatArray? = null
 
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false) {
+    init {
+        horizonBitmap.eraseColor(android.graphics.Color.rgb(128, 128, 128))
+        shader.setInputShader("uHorizon", horizonShader())
+    }
+
+    private fun horizonShader() = android.graphics.BitmapShader(horizonBitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        .apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR }
+
+    private fun setHorizon(horizon: FloatArray?) {
+        if (horizon == null || horizon.size != 56 || horizon.contentEquals(horizonShown)) return
+        val pixels = IntArray(56) { i -> val v = (horizon[i].coerceIn(0f, 1f) * 255).toInt(); android.graphics.Color.rgb(v, v, v) }
+        horizonBitmap.setPixels(pixels, 0, 56, 0, 0, 56, 1)
+        horizonShown = horizon.copyOf()
+        shader.setInputShader("uHorizon", horizonShader())
+    }
+
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false, horizon: FloatArray? = null) {
+        setHorizon(horizon)
         val s = shader
         s.setFloatUniform("iResolution", width, height)
         s.setFloatUniform("iTime", timeSeconds % 3600f)
@@ -255,6 +284,7 @@ class WorldPainter {
         s.setFloatUniform("uNight", if (dna.palette.night) 1f else 0f)
         s.setFloatUniform("uReveal", reveal)
         s.setFloatUniform("uGenesis", if (genesis) 1f else 0f)
+        s.setFloatUniform("uHorizonMix", if (horizon != null && horizon.size == 56) 1f else 0f)
         s.setFloatUniform("uNoise", dna.noiseX, dna.noiseY)
 
         val p = dna.palette

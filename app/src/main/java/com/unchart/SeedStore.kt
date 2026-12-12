@@ -51,6 +51,9 @@ class SeedStore(context: Context) {
                 change1h = prefs.getFloat(KEY_COIN_1H, 0f).toDouble(),
                 change24h = prefs.getFloat(KEY_COIN_24H, 0f).toDouble(),
                 fetchedAt = prefs.getLong(KEY_COIN_AT, 0L),
+                change7d = prefs.getFloat(KEY_COIN_7D, 0f).toDouble(),
+                horizon = prefs.getString(KEY_COIN_HORIZON, "").orEmpty().split(',').mapNotNull { it.toFloatOrNull() }.toFloatArray(),
+                image = prefs.getString(KEY_COIN_IMAGE, null),
             )
         }
         set(value) {
@@ -62,6 +65,9 @@ class SeedStore(context: Context) {
                 .putFloat(KEY_COIN_1H, value.change1h.toFloat())
                 .putFloat(KEY_COIN_24H, value.change24h.toFloat())
                 .putLong(KEY_COIN_AT, value.fetchedAt)
+                .putFloat(KEY_COIN_7D, value.change7d.toFloat())
+                .putString(KEY_COIN_HORIZON, value.horizon.joinToString(","))
+                .putString(KEY_COIN_IMAGE, value.image)
                 .apply()
         }
 
@@ -80,6 +86,11 @@ class SeedStore(context: Context) {
                 .apply()
         }
 
+    /** Whether the first-run story has been told on this phone. */
+    var storySeen: Boolean
+        get() = prefs.getBoolean(KEY_STORY, false)
+        set(value) = prefs.edit().putBoolean(KEY_STORY, value).apply()
+
     /** The coin whose market sets the weather. */
     var coinId: String
         get() = prefs.getString(KEY_COIN_CHOICE, "solana") ?: "solana"
@@ -87,7 +98,8 @@ class SeedStore(context: Context) {
 
     fun clear() {
         val keepCoin = coinId
-        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).apply()
+        val keepStory = storySeen
+        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).apply()
     }
 
     /**
@@ -112,7 +124,11 @@ class SeedStore(context: Context) {
         const val KEY_COIN_1H = "coin_1h"
         const val KEY_COIN_24H = "coin_24h"
         const val KEY_COIN_AT = "coin_at"
+        const val KEY_COIN_7D = "coin_7d"
+        const val KEY_COIN_HORIZON = "coin_horizon"
+        const val KEY_COIN_IMAGE = "coin_image"
         const val KEY_COIN_CHOICE = "coin_choice"
+        const val KEY_STORY = "story_seen"
         const val KEY_SKR = "skr"
         const val KEY_SKR_CHECKED = "skr_checked"
         const val KEY_GENESIS = "genesis"
