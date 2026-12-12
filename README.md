@@ -2,10 +2,10 @@
 
 **Know the market without opening a chart.**
 
-Unchart is a live wallpaper for Solana phones. Your wallet's signature paints a watercolor world that no one
-else has, and the market sets its weather: when the token you follow falls, fog rolls in; when it rises, the sun
-comes out; its last seven days are the shape of the farthest mountains. You glance at your phone and you know how
-the day is going, without opening a chart.
+Unchart personalizes your Seeker with a living watercolor: a live wallpaper and widgets that show how your token
+is doing without the stress of a chart. When it rises, color floods back and the sun comes out; when it falls,
+the world drains to grey and fog rolls in; its last seven days, from CoinGecko, are the shape of the farthest
+mountains. Pick the token and the scene. Sign with your wallet and the colors and the land become yours alone.
 
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
 Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev)
@@ -26,25 +26,25 @@ flowchart LR
     A -- Freeze this moment --> P[Unchart program on Solana]
 ```
 
-1. **Your signature paints your world.** One tap: the wallet opens once, connects and signs one fixed message,
-   shown in plain text (see [What you sign](#what-you-sign)). Ed25519 is deterministic, so the same wallet always
-   produces the same signature and therefore the same world, on any phone, with nothing stored on a server.
-   SHA-256 of the signature is the seed; its 32 bytes pick one of eight hand-made palettes, three or four ridge
-   lines, water, clouds and where the sun sits. A short story over the painting then explains what just happened.
-2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy** (grey, low sun), a flat
-   day is **Clear**, a rise of 1 % or more is **Sunny** (warm, saturated, high sun). The light follows the square
-   root of the move, so small days already show and a 4 % move is the full swing. Fast moves in the last hour add
-   rain. The farthest ridge is the coin's last 7 days from CoinGecko, so the week is always on the horizon. You
-   pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC. The screen says it in words too: "Sunny · BTC is up
-   1.9% today".
-3. **It lives on your home screen.** The live wallpaper plays a short transition each time you unlock, from the
-   weather you last saw to the current one, and then stays still to save battery.
-4. **Freeze this moment.** A short sheet says what it does, then one approval in the wallet records the moment on
-   Solana with Unchart's own program, which also proves on chain that the world's seed came from your signature.
-   Unchart pays the fees; you only sign.
-5. **Widgets.** *Window* shows your world with today's weather, from a strip to a large window; *Seal* shows it in
-   a small circle with the day's change. They refresh when the app or the wallpaper reads the market, and every
-   30 minutes with WorkManager.
+1. **Make it yours.** Pick the token whose market paints your phone (SOL, SKR, JUP, BONK, WIF or BTC) and the
+   scene: Valley, Coast or Dunes. You can start without a wallet.
+2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
+   the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
+   orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
+   swing. Fast moves in the last hour add rain. The farthest ridge is the token's last 7 days from CoinGecko. The
+   panel says it in words too: "Sunny · BTC +1.9% · 24h".
+3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
+   and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
+   rising day, slow and cold on a falling one. Then it stays still.
+4. **One of a kind with your wallet.** Signing one fixed message (shown before the wallet opens, see
+   [What you sign](#what-you-sign)) makes the world yours: Ed25519 is deterministic, so the same wallet always gives
+   the same signature and the same world, on any phone, with nothing stored on a server. SHA-256 of the signature
+   picks one of eight hand-made palettes, the ridge lines, the sun, the water and the first scene.
+5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather; *Seal* shows the token's
+   day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
+   screens that support widgets.
+6. **Freeze this moment.** One approval in the wallet records the moment on Solana with Unchart's own program,
+   which also proves on chain that the world's seed came from your signature. Unchart pays the fees.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
@@ -161,11 +161,17 @@ A live wallpaper can't draw all day. Following
 [`WallpaperService.Engine`](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)
 and the way Google's own Pixel wallpapers work:
 
-- it draws only while visible (`onVisibilityChanged`);
-- on each unlock it plays a 2.6 s transition and then stops drawing;
-- it draws one still frame in Battery Saver or when the phone runs hot (`PowerManager` thermal status);
-- it fetches the market when it becomes visible, at most every 5 minutes;
-- it tells the system its colors (`WallpaperColors`) only when the weather changes.
+- the watercolor is painted once into a hardware bitmap
+  ([`Bitmap.createBitmap(Picture, …, HARDWARE)`](https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)))
+  and painted again only when the world, the weather or the week changes;
+- the color coming back is a cheap shader over that image, for 1.3 to 2.3 seconds, armed when the screen turns
+  off; then the wallpaper stops drawing;
+- it draws one still frame in Battery Saver, with animations turned off, or when the phone runs hot
+  (`PowerManager` thermal status);
+- it fetches the market when it becomes visible, at most every 5 minutes, sharing one request with the app and the
+  widgets; the 30-minute widget worker runs only while a widget is placed and the battery isn't low;
+- in the app, the painting lives in an offscreen layer and is redrawn only when something in it changes, so the
+  glass refracts a stored image (measured on a Samsung S23: from ~110 ms per frame to no frames at rest).
 
 ## Design
 
