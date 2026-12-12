@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -34,7 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalUriHandler
+import com.unchart.world.Scene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,7 +54,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
-import com.unchart.market.TOKENS
+import com.unchart.world.Develop
 import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
@@ -66,56 +70,62 @@ fun WelcomeScreen(
 ) {
     val backdrop = rememberLayerBackdrop()
     val world = remember { WorldDna.demo(0) }
+    var signing by remember { mutableStateOf(false) }
+    // The first thing anyone sees: color flooding back into a grey world, from the sun.
+    val develop = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { develop.animateTo(1f, tween((Develop.seconds(Mood.Bloom) * 1000).toInt(), easing = FastOutSlowInEasing)) }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(world, Weather.Clear, Modifier.fillMaxSize().blur(18.dp))
+            WorldCanvas(world, Weather.Bloom, Modifier.fillMaxSize(), develop = { develop.value }, warmth = 1f)
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 28.dp, vertical = 24.dp),
-        ) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.74f), Ink.copy(alpha = 0.96f)))))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Unchart", style = TextStyle(fontFamily = Serif, fontSize = 22.sp, color = Ink))
-                Text("devnet", style = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = Ink.copy(alpha = 0.7f)))
+                Text("Unchart", style = TextStyle(fontFamily = Serif, fontSize = 24.sp, color = Ink))
+                Text("for Seeker", style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink))
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                "Sign to paint your world.",
-                style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 38.sp, lineHeight = 43.sp, color = Ink),
-            )
-            Text(
-                "Your wallet's signature becomes the seed of a landscape no one else has. The market sets its weather.",
-                modifier = Modifier.padding(top = 14.dp),
-                style = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 24.sp, color = Ink.copy(alpha = 0.78f)),
-            )
-            Spacer(Modifier.size(36.dp))
-            Text(
-                "One signature, once. It moves no funds.",
-                modifier = Modifier.padding(bottom = 10.dp),
-                style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = Ink.copy(alpha = 0.8f)),
-            )
-            GlassButton(
-                text = if (state.busy) "Waiting for your wallet…" else "Connect with Seeker",
-                backdrop = backdrop,
-                onClick = onPaint,
-                enabled = !state.busy,
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClick = onExplore),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("or explore without a wallet", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = Ink.copy(alpha = 0.8f)))
-            }
-            state.message?.let {
-                Text(it, modifier = Modifier.padding(top = 4.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink))
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text("The market, without the chart.", style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 40.sp, lineHeight = 43.sp, color = Paper))
+                Text("A living watercolor for your phone. Pick a token: when it rises, color floods back and the sun comes out; when it falls, fog rolls in. Its week draws the far mountains.",
+                    Modifier.padding(top = 10.dp, bottom = 20.dp),
+                    style = TextStyle(fontFamily = Sans, fontSize = 17.sp, lineHeight = 23.sp, color = Paper))
+                GlassButton("Make it mine", backdrop, onClick = onExplore, enabled = !state.busy, dark = true)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextAction(if (state.busy) "Waiting for wallet…" else "One of a kind: sign with your wallet", Paper) { if (!state.busy) signing = true }
+                }
+                state.message?.let { Body(it, Paper) }
             }
         }
+        if (signing) WalletSheet(backdrop, onPaint = { signing = false; onPaint() }, onClose = { signing = false })
+    }
+}
+
+@Composable
+private fun Body(text: String, color: Color) {
+    Text(text, Modifier.padding(vertical = 5.dp), style = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 22.sp, color = color))
+}
+
+@Composable
+private fun Credit(color: Color, coin: Coin? = null) {
+    val uri = LocalUriHandler.current
+    val time = coin?.let { " · " + MarketWeather.time(it) }.orEmpty()
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+        uri.openUri("https://www.coingecko.com/en/api")
+    }, contentAlignment = Alignment.Center) {
+        Text("Powered by CoinGecko API$time", style = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = color))
+    }
+}
+
+@Composable
+private fun WalletSheet(backdrop: Backdrop, onPaint: () -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    GlassSheet(backdrop, false, { 1f }, "Cancel", onClose) { panel ->
+        Text("One of a kind", style = TextStyle(fontFamily = Serif, fontSize = 30.sp, color = Ink))
+        Body("Your wallet's signature picks the colors and the shape of the land, so no one else has your world. Sign with the same wallet on another phone and it comes back the same. Your wallet will show exactly this text:", Ink)
+        Text(WorldDna.SIGN_MESSAGE, Modifier.padding(vertical = 12.dp), style = TextStyle(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp, color = Ink))
+        GlassButton("Connect & sign", panel, onPaint)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Cancel", Ink, onClick = onClose) }
     }
 }
 
@@ -134,8 +144,11 @@ fun WorldScreen(
     onCancelFreeze: () -> Unit,
     onCloseFrozen: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onAddWidget: () -> Unit,
-    onStoryNext: () -> Unit,
+    onAddWidget: (Boolean) -> Unit,
+    onPaint: () -> Unit,
+    onScene: (Scene) -> Unit,
+    onPreview: (Mood?) -> Unit,
+    onRefresh: () -> Unit,
     onStorySkip: () -> Unit,
     onHowItWorks: () -> Unit,
 ) {
@@ -143,6 +156,14 @@ fun WorldScreen(
     val backdrop = rememberLayerBackdrop()
     val dark = dna.palette.night
     val fg = if (dark) Paper else Ink
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(dark) {
+        val activity = view.context as? android.app.Activity
+        val bars = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, view) }
+        val previous = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = !dark
+        onDispose { if (previous != null) bars.isAppearanceLightStatusBars = previous }
+    }
 
     // While the glass in the token sheet passes over a token, the world already shows that token's weather and week.
     var hovered by remember { mutableStateOf<Coin?>(null) }
@@ -154,122 +175,136 @@ fun WorldScreen(
     val shown = animateWeather(target)
     val horizon = animateHorizon(shownCoin?.horizon)
     val panelBackdrop = rememberLayerBackdrop()
+    var showWidgets by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf(false) }
+    var clean by remember { mutableStateOf(false) }
+    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || showWidgets || account || clean) {
+        when {
+            state.choosingToken -> onCloseTokens()
+            state.askingFreeze -> onCancelFreeze()
+            state.frozen != null -> onCloseFrozen()
+            state.showingGuide -> onStorySkip()
+            showWidgets -> showWidgets = false
+            account -> account = false
+            else -> clean = false
+        }
+    }
 
     // The reveal: your signature paints the world, first as squares of data, then washed into watercolor.
     val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
     LaunchedEffect(dna) {
-        if (reveal.value < 1f) reveal.animateTo(1f, tween(4200, easing = LinearEasing))
+        if (reveal.value < 1f) reveal.animateTo(1f, tween(1550, easing = LinearEasing))
         onRevealDone() // also tells the first-run story if this phone hasn't seen it
+    }
+    // Opening the app or changing the scene: the color comes back from the sun, as on the wallpaper.
+    val develop = remember { Animatable(1f) }
+    LaunchedEffect(dna) {
+        if (state.justPainted) return@LaunchedEffect
+        develop.snapTo(0f)
+        develop.animateTo(1f, tween((Develop.seconds(liveMood) * 1000).toInt(), easing = FastOutSlowInEasing))
     }
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon)
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
+                develop = { develop.value }, warmth = state.coin?.let(MarketWeather::score) ?: 0f)
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
+            onClickLabel = if (clean) "Show controls" else "View wallpaper",
+            enabled = !state.showingGuide && !state.justPainted) { clean = !clean })
+        if (!clean && !state.showingGuide) Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Unchart", style = TextStyle(fontFamily = Serif, fontSize = 22.sp, color = fg))
-                Box(
-                    Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Sign out", onClick = onSignOut),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Text(
-                        state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Demo world",
-                        style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.8f)),
-                    )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Unchart", style = TextStyle(fontFamily = Serif, fontSize = 23.sp, color = fg))
+                Spacer(Modifier.weight(1f))
+                val label = when {
+                    state.busy -> "Connecting…"
+                    state.demoIndex != null -> "Connect wallet"
+                    else -> state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Wallet"
                 }
+                TextAction(label, fg) { if (!state.busy) account = true }
             }
             Spacer(Modifier.weight(1f))
-            if (state.storyStep == null && state.demoIndex == null && state.seeker?.domain != null) {
-                // The painter signs the painting.
-                Text(
-                    state.seeker.domain,
-                    modifier = Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
-                    style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.8f)),
-                )
+            if (state.demoIndex == null) state.seeker?.domain?.let { name ->
+                Text(name, Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
+                    style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.85f)))
             }
-            Presence(if (state.storyStep == null && reveal.value >= 1f) Unit else null) { _, progress ->
+            Presence(if (reveal.value >= 1f) Unit else null) { _, progress ->
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
-                        .swallowTaps()
-                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                    Modifier.fillMaxWidth().glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
+                        .swallowTaps().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
-                    Text(skyName(liveMood), style = TextStyle(fontFamily = Serif, fontSize = 34.sp, color = fg))
-                    Text(
-                        state.coin?.let(::todayLine) ?: "Reading the market…",
-                        modifier = Modifier.padding(top = 2.dp),
-                        style = TextStyle(fontFamily = Sans, fontSize = 16.sp, color = fg.copy(alpha = 0.9f)),
-                    )
-                    Text(
-                        "↓ fog   → clear   ↑ sun",
-                        modifier = Modifier.padding(top = 6.dp),
-                        style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.72f)),
-                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (state.coin == null) "Sample" else liveMood.label, style = TextStyle(fontFamily = Serif, fontSize = 32.sp, color = fg))
+                            Text(state.coin?.let(MarketWeather::line) ?: if (state.refreshing) "Reading the market…" else "No reading yet",
+                                style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg))
+                        }
+                        LiquidButton(onClick = onOpenTokens, backdrop = panelBackdrop, dark = dark, height = 48.dp, tint = 0.32f, onClickLabel = "Choose a token") {
+                            CoinIcon(state.coin?.image, 20.dp)
+                            Text(state.coin?.symbol ?: "Token", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
+                            Text("›", style = TextStyle(fontFamily = Sans, fontSize = 17.sp, color = fg))
+                        }
+                    }
                     state.coin?.takeIf { it.horizon.size == 56 }?.let { coin ->
                         Text(
                             "The far mountains are ${coin.symbol}'s last 7 days (${MarketWeather.change7d(coin)}).",
                             modifier = Modifier.padding(top = 4.dp),
-                            style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.8f)),
+                            style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.85f)),
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Following", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.75f)))
+                    if (state.offline || state.coin?.let { MarketWeather.isStale(it) } == true) {
+                        TextAction(if (state.refreshing) "Refreshing…" else if (state.coin == null) "No connection · Retry" else "Saved reading · Refresh", fg, onClick = onRefresh)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Scene", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.8f)))
                         Spacer(Modifier.weight(1f))
-                        LiquidButton(onClick = onOpenTokens, backdrop = panelBackdrop, dark = dark, height = 44.dp, tint = 0.22f, onClickLabel = "Choose the token") {
-                            CoinIcon(state.coin?.image, 20.dp)
-                            Text(state.coin?.symbol ?: "SOL", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
-                            Text("›", style = TextStyle(fontFamily = Sans, fontSize = 17.sp, color = fg.copy(alpha = 0.7f)))
-                        }
+                        TextAction("‹", fg, "Previous scene") { onScene(Scene.entries[Math.floorMod(dna.scene.ordinal - 1, Scene.entries.size)]) }
+                        Text(dna.scene.title, Modifier.widthIn(min = 72.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                        TextAction("›", fg, "Next scene") { onScene(Scene.entries[(dna.scene.ordinal + 1) % Scene.entries.size]) }
                     }
-                    GlassButton(
-                        text = "Set as wallpaper",
-                        backdrop = panelBackdrop,
-                        onClick = onSetWallpaper,
-                        modifier = Modifier.padding(top = 4.dp),
-                        height = 54.dp,
-                        dark = dark,
-                    )
-                    if (state.address != null && state.demoIndex == null) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            TextAction(if (state.freezing) "Freezing on Solana…" else "Freeze this moment on Solana", fg, onAskFreeze)
-                        }
+                    GlassButton("Set as wallpaper", panelBackdrop, onSetWallpaper, Modifier.padding(top = 8.dp), dark = dark)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextAction("Widgets", fg) { showWidgets = true }
+                        TextAction("How it reads", fg, onClick = onHowItWorks)
+                        if (state.demoIndex != null) TextAction("Shuffle", fg, onClick = onNextDemo)
+                        else if (!state.freezing) TextAction("Freeze", fg, onClick = onAskFreeze)
                     }
-                    state.message?.let {
-                        Text(it, modifier = Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        if (state.demoIndex != null) TextAction("Another world", fg, onNextDemo)
-                        TextAction("Add widget", fg, onAddWidget)
-                        TextAction("How it works", fg, onHowItWorks)
-                    }
-                    Text(
-                        "Market data by CoinGecko",
-                        modifier = Modifier.padding(top = 2.dp).align(Alignment.CenterHorizontally),
-                        style = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = fg.copy(alpha = 0.7f)),
-                    )
+                    if (state.freezing) Body("Waiting for Solana…", fg)
+                    state.message?.let { Body(it, fg) }
+                    Credit(fg, state.coin)
                 }
             }
         }
-        state.storyStep?.let { step ->
-            StoryOverlay(step, state, liveMood, fg, backdrop, dark, onStoryNext, onStorySkip, onSetWallpaper)
+        if (account && state.demoIndex != null) {
+            WalletSheet(backdrop, onPaint = { account = false; onPaint() }, onClose = { account = false })
+        } else if (account) {
+            GlassSheet(backdrop, dark, { 1f }, "Close", { account = false }) { panel ->
+                Text("Your wallet", style = TextStyle(fontFamily = Serif, fontSize = 28.sp, color = fg))
+                Body(state.seeker?.domain ?: state.address.orEmpty(), fg)
+                state.seeker?.genesisNumber?.let { Body("Seeker Genesis #$it · Gold sun", fg) }
+                Body("Disconnecting clears this signed landscape from the phone. You can restore it by signing again.", fg)
+                GlassButton("Disconnect", panel, { account = false; onSignOut() }, dark = dark)
+                TextAction("Cancel", fg) { account = false }
+            }
+        }
+        if (showWidgets) {
+            GlassSheet(backdrop, dark, { 1f }, "Close", { showWidgets = false }) { panel ->
+                Text("Widgets", style = TextStyle(fontFamily = Serif, fontSize = 30.sp, color = fg))
+                Body("Window shows the landscape and its weather. Seal keeps the daily change in a small circle.", fg)
+                GlassButton("Add Window to home", panel, { showWidgets = false; onAddWidget(false) }, Modifier.padding(top = 10.dp), dark = dark)
+                GlassButton("Add Seal to home", panel, { showWidgets = false; onAddWidget(true) }, Modifier.padding(top = 10.dp), dark = dark)
+                Text("On your lock screen", Modifier.padding(top = 18.dp), style = TextStyle(fontFamily = Serif, fontSize = 22.sp, color = fg))
+                Body("If your phone offers lock screen widgets, open its widget picker and choose Unchart → Seal. Your token and its change will be visible while locked.", fg)
+                TextAction("Done", fg) { showWidgets = false }
+            }
+        }
+        if (state.showingGuide) {
+            StoryOverlay(state, liveMood, onPreview, onStorySkip)
         }
         Presence(if (state.choosingToken) Unit else null) { _, progress ->
-            TokenSheet(state, backdrop, dark, fg, progress, onHover = { hovered = it }, onChoose = onChooseToken, onClose = onCloseTokens)
+            TokenSheet(state, backdrop, dark, fg, progress, onHover = { hovered = it }, onChoose = onChooseToken, onClose = onCloseTokens, onRetry = onOpenTokens)
         }
         Presence(if (state.askingFreeze) Unit else null) { _, progress ->
             FreezeSheet(state, backdrop, dark, fg, progress, onFreeze, onCancelFreeze)
@@ -280,86 +315,38 @@ fun WorldScreen(
     }
 }
 
-private fun skyName(mood: Mood) = mood.label
-
-private fun todayLine(coin: Coin): String {
-    val pct = "%.1f".format(kotlin.math.abs(coin.change24h))
-    return when {
-        coin.change24h >= 0.05 -> "${coin.symbol} is up $pct% today."
-        coin.change24h <= -0.05 -> "${coin.symbol} is down $pct% today."
-        else -> "${coin.symbol} is flat today."
-    }
-}
-
-/**
- * The first time a world is painted, it explains itself in four short lines over the painting.
- * Step 2 plays the weather live: mist, then bloom, then back to today.
- */
+/** How the painting reads the market. Try each weather without changing the reading, widget or wallpaper. */
 @Composable
-private fun StoryOverlay(
-    step: Int,
-    state: UiState,
-    liveMood: Mood,
-    fg: androidx.compose.ui.graphics.Color,
-    backdrop: com.kyant.backdrop.Backdrop,
-    dark: Boolean,
-    onNext: () -> Unit,
-    onSkip: () -> Unit,
-    onSetWallpaper: () -> Unit,
-) {
-    val demo = state.demoIndex != null
-    val symbol = state.coin?.symbol ?: "SOL"
-    val (title, body) = when (step) {
-        0 -> if (demo) "This is a world." to "Connect your wallet and your signature paints one that only you have."
-        else "This is your world." to "Your wallet's signature painted it. No one else has this one."
-        1 -> (state.coin?.let(::todayLine) ?: "Today's market is loading.") to when (liveMood) {
-            Mood.Mist -> "So your world is foggy, and the sun is setting."
-            Mood.Clear -> "So your sky is clear."
-            Mood.Bloom -> "So the sun is out."
-        }
-        2 -> "The market sets the weather." to ("When $symbol falls, fog rolls in. When it rises, the sun comes out." +
-            if (state.coin?.horizon?.size == 56) " And the farthest mountains are $symbol's last 7 days." else "")
-        else -> "Keep it on your home screen." to "Every time you unlock, you'll see how the market moved. No chart needed."
+private fun StoryOverlay(state: UiState, live: Mood, onPreview: (Mood?) -> Unit, onClose: () -> Unit) {
+    val coin = state.coin
+    val mood = state.preview ?: live
+    val text = when (mood) {
+        Mood.Mist -> "A drop of 1% or more in 24 hours: color drains away and fog rolls in."
+        Mood.Clear -> "Within 1% of yesterday’s price: a calm, clear day."
+        Mood.Bloom -> "A gain of 1% or more in 24 hours: color floods back and the sun comes out."
     }
-    // Subtitles over the dark ground, so the sky and the sun stay clean.
-    val light = Paper
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clickable(onClickLabel = "Continue", onClick = { if (step < 3) onNext() }),
-    ) {
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.5f)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, Ink.copy(alpha = 0.55f)))),
-        )
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 28.dp, end = 28.dp, bottom = 20.dp),
-        ) {
-            Text(title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 36.sp, lineHeight = 40.sp, color = light))
-            Text(body, modifier = Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Sans, fontSize = 18.sp, lineHeight = 26.sp, color = light.copy(alpha = 0.92f)))
-            if (step == 2) {
-                Text(
-                    when (state.preview) { Mood.Mist -> "↓ a falling day: foggy"; Mood.Bloom -> "↑ a rising day: sunny"; else -> "today" },
-                    modifier = Modifier.padding(top = 12.dp),
-                    style = TextStyle(fontFamily = Mono, fontSize = 13.sp, color = light.copy(alpha = 0.85f)),
-                )
-            }
-            Spacer(Modifier.size(22.dp))
-            if (step == 3) {
-                GlassButton(text = "Set as wallpaper", backdrop = backdrop, onClick = { onSkip(); onSetWallpaper() }, height = 56.dp, dark = true)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Later", light, onSkip) }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextAction("Skip", light, onSkip)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        repeat(4) { i -> Box(Modifier.size(if (i == step) 9.dp else 6.dp).background(light.copy(alpha = if (i == step) 0.95f else 0.4f), CircleShape)) }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.65f), Ink.copy(alpha = 0.92f))))) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.86f))))
+            .padding(horizontal = 24.dp, vertical = 12.dp)) {
+            Text(if (state.preview != null) "Preview · ${mood.label}" else coin?.let { "${it.symbol} · ${live.label}" } ?: "How it reads",
+                style = TextStyle(fontFamily = Serif, fontSize = 33.sp, color = Paper))
+            Body(text, Paper)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Mood.entries.forEach { item ->
+                    val active = item == mood
+                    TextAction(if (active) "• ${item.label}" else item.label, Paper) {
+                        onPreview(if (item == live && coin != null) null else item)
                     }
-                    Text("Tap to continue", modifier = Modifier.padding(end = 4.dp), style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = light.copy(alpha = 0.85f)))
                 }
             }
+            Body(if (state.demoIndex != null) "Pick the token and the scene. Tap the painting to hide the controls. Sign with your wallet and the colors and the land become yours alone."
+                else "Your signature chose these colors and this land. Tap the painting to hide the controls.", Paper)
+            if (coin?.horizon?.size == 56) {
+                Body("The far mountains are ${coin.symbol}'s last seven days, from CoinGecko. A fast move in the last hour brings rain.", Paper)
+            }
+            TextAction(if (state.preview == null) "Got it" else "Back to today", Paper, onClick = onClose)
+            Credit(Paper, coin)
         }
     }
 }
@@ -386,12 +373,13 @@ private fun GlassSheet(
             .background(Color.Black.copy(alpha = 0.14f))
             .clickable(interactionSource = null, indication = null, onClickLabel = closeLabel, onClick = onClose),
     )
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .glassPanel(backdrop, dark, tint = 0.3f, exported = sheetBackdrop, layerBlock = sheetLayer(progress))
+                .glassPanel(backdrop, dark, tint = 0.52f, exported = sheetBackdrop, layerBlock = sheetLayer(progress))
                 .swallowTaps()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = horizontalPadding, vertical = 22.dp),
         ) {
             content(sheetBackdrop)
@@ -421,8 +409,7 @@ private fun FreezeSheet(
     GlassSheet(backdrop, dark, progress, closeLabel = "Not now", onClose = onCancel) { sheetBackdrop ->
             Text("Freeze this moment", style = TextStyle(fontFamily = Serif, fontSize = 30.sp, color = fg))
             Text(
-                "Keeps today's sky on Solana for good: ${state.coin?.let(::todayLine)?.removeSuffix(".") ?: "the market"}, " +
-                    "and your world's weather at this minute. Anyone can check it is yours.",
+                "Save a public record of ${state.coin?.let(MarketWeather::line) ?: "this reading"} and its weather on Solana devnet. Your wallet signs the record. The image stays on your phone.",
                 modifier = Modifier.padding(top = 8.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 23.sp, color = fg.copy(alpha = 0.9f)),
             )
@@ -431,8 +418,9 @@ private fun FreezeSheet(
                 modifier = Modifier.padding(top = 10.dp),
                 style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.78f)),
             )
+            Credit(fg, state.coin)
             GlassButton(text = "Freeze it", backdrop = sheetBackdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Not now", fg, onCancel) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Not now", fg, onClick = onCancel) }
     }
 }
 
@@ -465,6 +453,7 @@ private fun FrozenCard(
                 modifier = Modifier.padding(top = 4.dp),
                 style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.75f)),
             )
+            Credit(fg)
             GlassButton(
                 text = "View on Solana Explorer",
                 backdrop = sheetBackdrop,
@@ -473,7 +462,7 @@ private fun FrozenCard(
                 height = 54.dp,
                 dark = dark,
             )
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Back to your world", fg, onClose) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Back to your world", fg, onClick = onClose) }
     }
 }
 
@@ -487,17 +476,21 @@ private fun TokenSheet(
     progress: () -> Float,
     onHover: (Coin?) -> Unit,
     onChoose: (Coin) -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
     GlassSheet(backdrop, dark, progress, closeLabel = "Close", onClose = onClose, horizontalPadding = 10.dp) { sheetBackdrop ->
         Column(Modifier.padding(horizontal = 14.dp)) {
-            Text("Whose weather?", style = TextStyle(fontFamily = Serif, fontSize = 28.sp, color = fg))
+            Text("Follow a token", style = TextStyle(fontFamily = Serif, fontSize = 28.sp, color = fg))
             Text(
-                "Slide the glass over a token and your world takes its weather. Its day sets the sky; its week draws the far mountains.",
+                "Tap to choose or slide to preview. The first number is the 24-hour change.",
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, color = fg.copy(alpha = 0.8f)),
             )
-            if (state.tokens.isEmpty()) {
+            if (state.tokenError) {
+                Body("Couldn’t load prices. Check your connection.", fg)
+                TextAction("Retry", fg, onClick = onRetry)
+            } else if (state.tokens.isEmpty()) {
                 Text("Reading the market…", modifier = Modifier.padding(vertical = 16.dp), style = TextStyle(fontFamily = Mono, fontSize = 13.sp, color = fg))
             }
         }
@@ -510,11 +503,7 @@ private fun TokenSheet(
             onHover = onHover,
             onChoose = onChoose,
         )
-        Text(
-            "Market data by CoinGecko",
-            modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally),
-            style = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = fg.copy(alpha = 0.7f)),
-        )
+        Credit(fg)
     }
 }
 
@@ -556,11 +545,11 @@ private fun animateWeather(target: Weather): Weather {
 }
 
 @Composable
-private fun TextAction(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun TextAction(text: String, color: Color, description: String? = null, onClick: () -> Unit) {
     Box(
-        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = color.copy(alpha = 0.85f)))
+        Text(text, style = TextStyle(fontFamily = Sans, fontSize = if (description == null) 14.sp else 26.sp, color = color))
     }
 }

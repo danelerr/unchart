@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +70,7 @@ fun Modifier.glassPanel(
     backdrop: Backdrop,
     dark: Boolean,
     radius: Dp = 32.dp,
-    tint: Float = 0.24f,
+    tint: Float = 0.40f,
     exported: LayerBackdrop? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier = drawBackdrop(
@@ -89,7 +89,7 @@ fun Modifier.glassPanel(
 )
 
 private fun surface(dark: Boolean, tint: Float) =
-    if (dark) Color.Black.copy(alpha = tint + 0.06f) else WarmLight.copy(alpha = tint)
+    if (dark) Color(0xFF19182D).copy(alpha = (tint + 0.06f).coerceAtMost(1f)) else WarmLight.copy(alpha = tint)
 
 /**
  * A capsule of clear glass that answers the finger: it swells a little when pressed, leans and stretches toward
@@ -153,7 +153,7 @@ fun LiquidButton(
                 },
             )
             .then(if (enabled) highlight.modifier.then(highlight.gestureModifier) else Modifier)
-            .height(height)
+            .heightIn(min = height)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +172,7 @@ fun GlassButton(
     height: Dp = 56.dp,
     dark: Boolean = false,
 ) {
-    LiquidButton(onClick, backdrop, modifier.fillMaxWidth(), dark = dark, enabled = enabled, height = height, tint = 0.36f) {
+    LiquidButton(onClick, backdrop, modifier.fillMaxWidth(), dark = dark, enabled = enabled, height = height, tint = 0.48f) {
         Text(
             text,
             style = TextStyle(
