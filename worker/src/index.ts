@@ -28,7 +28,23 @@ type MarketRow = {
 	price_change_percentage_24h_in_currency: number | null;
 	price_change_percentage_7d_in_currency: number | null;
 	last_updated: string | null;
+	image: string | null;
+	sparkline_in_7d?: { price: number[] } | null;
 };
+
+/** The last 7 days as 56 points between 0 and 1: the shape the app paints as its farthest ridge. */
+function horizon(prices: number[] | undefined): number[] {
+	if (!prices || prices.length < 8) return [];
+	const points = 56;
+	const out: number[] = [];
+	for (let i = 0; i < points; i++) {
+		const a = Math.floor((i * prices.length) / points), b = Math.max(a + 1, Math.floor(((i + 1) * prices.length) / points));
+		const slice = prices.slice(a, b);
+		out.push(slice.reduce((x, y) => x + y, 0) / slice.length);
+	}
+	const min = Math.min(...out), max = Math.max(...out);
+	return out.map((v) => (max > min ? Math.round(((v - min) / (max - min)) * 1000) / 1000 : 0.5));
+}
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
 	return new Response(JSON.stringify(body), {
@@ -55,12 +71,12 @@ export default {
 		if (ids.length === 0) return json({ error: "ids must be CoinGecko coin ids" }, 400);
 
 		const cache = caches.default;
-		const cacheKey = new Request(`https://unchart-weather.cache/weather?ids=${ids.join(",")}`);
+		const cacheKey = new Request(`https://unchart-weather.cache/weather/v2?ids=${ids.join(",")}`);
 		const cached = await cache.match(cacheKey);
 		if (cached) return cached;
 
 		const upstream = await fetch(
-			`${COINGECKO}/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids.join(","))}&price_change_percentage=1h,24h,7d`,
+			`${COINGECKO}/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids.join(","))}&price_change_percentage=1h,24h,7d&sparkline=true`,
 			{ headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_KEY } },
 		);
 		if (!upstream.ok) return json({ error: "coingecko", status: upstream.status }, 502);
@@ -79,6 +95,8 @@ export default {
 					change24h: r.price_change_percentage_24h_in_currency,
 					change7d: r.price_change_percentage_7d_in_currency,
 					updatedAt: r.last_updated,
+					image: r.image,
+					horizon: horizon(r.sparkline_in_7d?.price),
 				})),
 			},
 			200,
