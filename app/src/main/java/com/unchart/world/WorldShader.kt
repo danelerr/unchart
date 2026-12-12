@@ -156,7 +156,8 @@ float3 world(float2 fragCoord) {
     col = mix(col, mix(paper, skyTop, 0.25), cloud * 0.85);
     col *= 1.0 - 0.06 * cloudEdge * cloudMask;
 
-    float h0 = mix(ridgeHeight(q.x, uRidge0, 1.0), horizonRidge(q.x / aspect, uRidge0), uHorizonMix);
+    // A uniform branch costs nothing on the GPU (every pixel takes the same side), and saves one ridge of noise.
+    float h0 = uHorizonMix > 0.5 ? horizonRidge(q.x / aspect, uRidge0) : ridgeHeight(q.x, uRidge0, 1.0);
     float h1 = ridgeHeight(q.x, uRidge1, 0.6);
     float h2 = ridgeHeight(q.x, uRidge2, 0.2);
     float h3 = ridgeHeight(q.x, uRidge3, 0.0);
@@ -208,30 +209,37 @@ float3 world(float2 fragCoord) {
 // as a grid of squares, darker cells bigger, like a halftone chart. Then the watercolor washes over it cell by
 // cell, in a soft wave from left to right, the same gesture as the Unchart mark.
 half4 main(float2 fragCoord) {
-    float3 col = world(fragCoord);
-    if (uReveal < 1.0) {
-        float cellPx = 34.0 * iResolution.y / 2400.0;
-        float2 cell = floor(fragCoord / cellPx);
-        float2 center = (cell + 0.5) * cellPx;
-        float2 local = (fragCoord - center) / cellPx;
-        float3 cellCol = world(center);
-        float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
-        float n = hash12(cell + 3.1);
-        float2 uv = fragCoord / iResolution;
-        // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
-        float born = uv.x * 0.12 + n * 0.06;
-        float emerge = smoothstep(born, born + 0.12, uReveal);
-        float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
-        float edge = max(abs(local.x), abs(local.y));
-        float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
-        // They start in ink, as data, and take the world's colors just before the watercolor arrives.
-        float3 ink = float3(0.17, 0.15, 0.19);
-        float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
-        float3 paper = float3(uPaper.rgb);
-        float3 pixels = mix(paper, squareCol, square);
-        float wave = 0.36 + (uv.x * 0.72 + n * 0.22 + (1.0 - uv.y) * 0.06) * 0.56;
-        float wash = smoothstep(wave - 0.07, wave + 0.07, uReveal);
-        col = mix(pixels, col, wash);
+    if (uReveal >= 1.0) {
+        return half4(half3(world(fragCoord)), 1.0);
+    }
+    float cellPx = 34.0 * iResolution.y / 2400.0;
+    float2 cell = floor(fragCoord / cellPx);
+    float n = hash12(cell + 3.1);
+    float2 uv = fragCoord / iResolution;
+    float wave = 0.36 + (uv.x * 0.72 + n * 0.22 + (1.0 - uv.y) * 0.06) * 0.56;
+    float wash = smoothstep(wave - 0.07, wave + 0.07, uReveal);
+    // Each pixel computes the world only where it shows: the watercolor where the wash has arrived, the squares
+    // where it hasn't. Only the soft edge of the wave pays for both.
+    if (wash >= 1.0) {
+        return half4(half3(world(fragCoord)), 1.0);
+    }
+    float2 center = (cell + 0.5) * cellPx;
+    float2 local = (fragCoord - center) / cellPx;
+    float3 cellCol = world(center);
+    float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
+    // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
+    float born = uv.x * 0.12 + n * 0.06;
+    float emerge = smoothstep(born, born + 0.12, uReveal);
+    float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
+    float edge = max(abs(local.x), abs(local.y));
+    float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
+    // They start in ink, as data, and take the world's colors just before the watercolor arrives.
+    float3 ink = float3(0.17, 0.15, 0.19);
+    float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
+    float3 paper = float3(uPaper.rgb);
+    float3 col = mix(paper, squareCol, square);
+    if (wash > 0.0) {
+        col = mix(col, world(fragCoord), wash);
     }
     return half4(half3(col), 1.0);
 }
