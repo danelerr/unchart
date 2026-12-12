@@ -1,7 +1,7 @@
 /*
  * Adapted from Kyant0/AndroidLiquidGlass, catalog/utils/DampedDragAnimation.kt
  * https://github.com/Kyant0/AndroidLiquidGlass (Apache License 2.0, Copyright 2025 Kyant)
- * Changes: Android's SystemClock for velocity samples, and Compose's withFrameNanos for awaitFrame.
+ * Changes: separate drag cancellation, guard single-item lists, Android's SystemClock for velocity samples, and Compose's withFrameNanos for awaitFrame.
  */
 package com.unchart.ui.liquid
 
@@ -34,6 +34,7 @@ class DampedDragAnimation(
     val initialScale: Float,
     val pressedScale: Float,
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
+    val onDragCancelled: DampedDragAnimation.() -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
@@ -70,7 +71,7 @@ class DampedDragAnimation(
                 release()
             },
             onDragCancel = {
-                onDragStopped()
+                onDragCancelled()
                 release()
             },
         ) { _, dragAmount -> onDrag(size, dragAmount) }
@@ -123,7 +124,7 @@ class DampedDragAnimation(
 
     private fun updateVelocity() {
         velocityTracker.addPosition(SystemClock.uptimeMillis(), Offset(value, 0f))
-        val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start)
+        val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
     }
 }

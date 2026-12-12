@@ -2,11 +2,11 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_seal_description"
     android:initialLayout="@layout/glance_default_loading_layout"
-    android:minWidth="50dp"
-    android:minHeight="50dp"
+    android:minWidth="88dp"
+    android:minHeight="88dp"
     android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard" />

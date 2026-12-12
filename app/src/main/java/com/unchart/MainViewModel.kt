@@ -23,12 +23,11 @@ import com.unchart.market.TOKENS
 import com.unchart.widget.Widgets
 import kotlinx.coroutines.Job
 import com.unchart.world.Mood
+import com.unchart.world.Scene
 import com.unchart.world.WorldDna
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -44,6 +43,9 @@ data class UiState(
     /** The token sheet: open or not, and the latest reading of every token. */
     val choosingToken: Boolean = false,
     val tokens: List<Coin> = emptyList(),
+    val tokenError: Boolean = false,
+    val offline: Boolean = false,
+    val refreshing: Boolean = false,
     /** The last moment frozen on Solana, shown until the user goes back to their world. */
     val frozen: Frozen? = null,
     /** The wallet's .skr name and Genesis Token, when it has them. */
@@ -51,8 +53,7 @@ data class UiState(
     val freezing: Boolean = false,
     /** The sheet that explains freezing before the wallet opens. */
     val askingFreeze: Boolean = false,
-    /** The first-run story over the painting: 0..3, or null when it isn't showing. */
-    val storyStep: Int? = null,
+    val showingGuide: Boolean = false,
     /** True right after a new world is painted, so the screen plays the reveal once. */
     val justPainted: Boolean = false,
     val busy: Boolean = false,
@@ -81,70 +82,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private var seekerFor: String? = null
+    private var marketJob: Job? = null
+    private var tokenJob: Job? = null
+
     init {
         store.load()?.let { saved ->
             _uiState.update { it.copy(dna = saved.dna, address = saved.address, demoIndex = saved.demoIndex) }
         }
-        seekerConnect.authorization
-            .onEach { auth ->
-                val address = auth?.accounts?.firstOrNull()?.address
-                if (address != null) {
-                    _uiState.update { it.copy(address = address) }
-                    loadSeeker(address)
-                }
-            }
-            .launchIn(viewModelScope)
-        viewModelScope.launch { seekerConnect.restore() }
+        // Authorization alone does not prove a world was signed (the user can decline step two).
+        viewModelScope.launch { runCatching { seekerConnect.restore() } }
+        _uiState.value.address?.let(::loadSeeker)
         _uiState.update { it.copy(coin = store.coin, seeker = store.seeker) }
         refreshMarket()
     }
-
-    private var seekerFor: String? = null
 
     private fun loadSeeker(address: String) {
         if (seekerFor == address) return
         seekerFor = address
         viewModelScope.launch {
             val identity = SeekerClient.identity(address) ?: return@launch
+            if (_uiState.value.address != address) return@launch
             store.seeker = identity
+            Widgets.refresh(getApplication())
             _uiState.update { it.copy(seeker = identity) }
         }
     }
 
-    private var marketJob: Job? = null
-
-    /** Reads the market through the proxy; keeps the last reading if the network fails. */
-    fun refreshMarket() {
+    fun refreshMarket(force: Boolean = false) {
         if (marketJob?.isActive == true) return
-        val last = _uiState.value.coin
-        if (last != null && last.id == store.coinId && System.currentTimeMillis() - last.fetchedAt < MARKET_TTL_MS) return
+        val last = store.coin
+        if (!force && last != null && last.id == store.coinId && System.currentTimeMillis() - last.fetchedAt in 0 until MARKET_TTL_MS) {
+            _uiState.update { it.copy(coin = last, offline = false) }
+            return
+        }
         marketJob = viewModelScope.launch {
-            runCatching { MarketClient.fetch(listOf(store.coinId)).firstOrNull() }
-                .onSuccess { coin -> if (coin != null) useCoin(coin) }
+            _uiState.update { it.copy(refreshing = true) }
+            val requested = store.coinId
+            val coin = MarketClient.current(store, MARKET_TTL_MS, force || _uiState.value.offline)
+            if (coin != null && store.accept(coin)) {
+                _uiState.update { it.copy(coin = coin, offline = false, refreshing = false) }
+                Widgets.refresh(getApplication())
+            } else {
+                _uiState.update { it.copy(offline = requested == store.coinId, refreshing = false) }
+            }
         }
     }
 
     fun openTokens() {
-        _uiState.update { it.copy(choosingToken = true) }
-        viewModelScope.launch {
-            runCatching { MarketClient.fetch(TOKENS.map { it.id }) }.onSuccess { coins ->
-                _uiState.update { s -> s.copy(tokens = TOKENS.mapNotNull { t -> coins.find { it.id == t.id } }) }
-            }
+        val cached = _uiState.value.tokens
+        val recent = cached.isNotEmpty() && System.currentTimeMillis() - cached.first().fetchedAt in 0 until MARKET_TTL_MS
+        _uiState.update { it.copy(choosingToken = true, tokens = if (recent) cached else emptyList(), tokenError = false) }
+        if (recent || tokenJob?.isActive == true) return
+        tokenJob = viewModelScope.launch {
+            val readings = runCatching { MarketClient.fetch(TOKENS.map { it.id }) }.getOrNull().orEmpty()
+            val coins = TOKENS.mapNotNull { t -> readings.find { it.id == t.id } }
+            _uiState.update { it.copy(tokens = coins, tokenError = coins.isEmpty()) }
         }
     }
 
     fun closeTokens() = _uiState.update { it.copy(choosingToken = false) }
 
     fun chooseToken(coin: Coin) {
-        store.coinId = coin.id
-        useCoin(coin)
-        _uiState.update { it.copy(choosingToken = false, preview = null) }
+        if (!_uiState.value.choosingToken) return
+        marketJob?.cancel()
+        store.accept(coin, selected = true)
+        _uiState.update { it.copy(coin = store.coin, choosingToken = false, preview = null,
+            offline = false, refreshing = false, message = null) }
+        viewModelScope.launch { Widgets.refresh(getApplication()) }
     }
 
-    private fun useCoin(coin: Coin) {
-        store.coin = coin
-        store.mood = MarketWeather.mood(coin)
-        _uiState.update { it.copy(coin = coin) }
+    fun chooseScene(scene: Scene) {
+        val dna = _uiState.value.dna ?: return
+        store.scene = scene
+        _uiState.update { it.copy(dna = dna.styled(scene), justPainted = false) }
         viewModelScope.launch { Widgets.refresh(getApplication()) }
     }
 
@@ -159,10 +170,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 account to signMessages(listOf(account), listOf(WorldDna.SIGN_MESSAGE.encodeToByteArray())).single()
             }
             val signature = WorldDna.signatureFrom(signed)
-            val dna = WorldDna.fromSignature(signature)
+            val dna = WorldDna.fromSignature(signature).let { d -> store.scene?.let(d::styled) ?: d }
             store.save(dna, address, demoIndex = null, signature = signature)
-            Widgets.refresh(getApplication())
             _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true) }
+            loadSeeker(address)
+            Widgets.refresh(getApplication())
         }
     }
 
@@ -171,6 +183,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val address = state.address ?: return@launch
         val coin = state.coin ?: return@launch
+        if (state.freezing) return@launch
+        if (MarketWeather.isStale(coin) || state.offline) {
+            _uiState.update { it.copy(askingFreeze = false, message = "Refresh the market before saving a moment.") }
+            return@launch
+        }
         val signature = store.signature
         if (signature == null) {
             _uiState.update { it.copy(message = "Sign your world once more to freeze moments.") }
@@ -184,9 +201,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(frozen = frozen) }
         } catch (e: SeekerConnectException) {
             _uiState.update { it.copy(message = "The wallet didn't sign (${e.code}).") }
-        } catch (e: Exception) {
-            android.util.Log.e("Unchart", "freeze failed: " + e.stackTraceToString().take(3000))
-            _uiState.update { it.copy(message = "Couldn't freeze it: ${e.message ?: e::class.simpleName}") }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _uiState.update { it.copy(message = "Couldn’t confirm on devnet. Check your wallet history before retrying.") }
         } finally {
             _uiState.update { it.copy(freezing = false) }
         }
@@ -202,47 +220,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dna = WorldDna.demo(index)
         store.save(dna, address = null, demoIndex = index)
         viewModelScope.launch { Widgets.refresh(getApplication()) }
-        _uiState.update { it.copy(dna = dna, demoIndex = index, justPainted = true, message = null) }
+        _uiState.update { it.copy(dna = dna, address = null, seeker = null, demoIndex = index, justPainted = true, message = null) }
     }
 
-    /** Tapping the live weather again clears the preview. */
-    fun preview(mood: Mood) = _uiState.update {
-        val live = it.coin?.let(MarketWeather::mood)
-        it.copy(preview = if (mood == live || mood == it.preview) null else mood)
-    }
+    fun preview(mood: Mood?) = _uiState.update { it.copy(preview = mood) }
 
     fun revealDone() {
+        if (!_uiState.value.justPainted) return
         _uiState.update { it.copy(justPainted = false) }
         if (!store.storySeen) startStory()
     }
 
-    private var storyJob: Job? = null
-
-    fun startStory() = _uiState.update { it.copy(storyStep = 0, preview = null) }
-
-    fun nextStory() {
-        val step = (_uiState.value.storyStep ?: return) + 1
-        _uiState.update { it.copy(storyStep = step) }
-        storyJob?.cancel()
-        if (step == 2) {
-            // Show the weather instead of describing it: a falling day, a rising day, then today again.
-            storyJob = viewModelScope.launch {
-                kotlinx.coroutines.delay(700)
-                _uiState.update { it.copy(preview = Mood.Mist) }
-                kotlinx.coroutines.delay(2200)
-                _uiState.update { it.copy(preview = Mood.Bloom) }
-                kotlinx.coroutines.delay(2200)
-                _uiState.update { it.copy(preview = null) }
-            }
-        } else {
-            _uiState.update { it.copy(preview = null) }
-        }
-    }
+    fun startStory() = _uiState.update { it.copy(showingGuide = true, preview = null) }
 
     fun skipStory() {
-        storyJob?.cancel()
         store.storySeen = true
-        _uiState.update { it.copy(storyStep = null, preview = null) }
+        _uiState.update { it.copy(showingGuide = false, preview = null) }
     }
 
     fun askFreeze() = _uiState.update { it.copy(askingFreeze = true, message = null) }
@@ -251,16 +244,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() = viewModelScope.launch {
         runCatching { seekerConnect.disconnect() }
+        marketJob?.cancel()
+        tokenJob?.cancel()
+        seekerFor = null
         store.clear()
         _uiState.update { UiState() }
+        Widgets.refresh(getApplication())
+        refreshMarket(force = true)
     }
 
     private suspend fun perform(action: suspend () -> Unit) {
+        if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true, message = null) }
         try {
             action()
         } catch (e: SeekerConnectException) {
             _uiState.update { it.copy(message = "The wallet didn't sign (${e.code}). Try again.") }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _uiState.update { it.copy(message = "Couldn’t finish signing. Try again or explore a sample.") }
         } finally {
             _uiState.update { it.copy(busy = false) }
         }

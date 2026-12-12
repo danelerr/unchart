@@ -3,6 +3,9 @@ package com.unchart.market
 import com.unchart.BuildConfig
 import com.unchart.world.Mood
 import com.unchart.world.Weather
+import com.unchart.SeedStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -19,7 +22,8 @@ data class Coin(
     val change1h: Double,
     val change24h: Double,
     val fetchedAt: Long,
-    val change7d: Double = 0.0,
+    val change7d: Double = Double.NaN,
+    val updatedAt: Long = fetchedAt,
     /** The last 7 days, 56 points between 0 and 1 (CoinGecko sparkline): the farthest ridge of the world. */
     val horizon: FloatArray = FloatArray(0),
     /** The coin's icon, from CoinGecko. */
@@ -43,14 +47,46 @@ val TOKENS = listOf(
  * Uses the platform's HttpURLConnection and org.json: no extra libraries.
  */
 object MarketClient {
+    private val lock = Mutex()
+    private var lastAttempt = 0L
+    private var lastId: String? = null
+
+    /** One request across the activity, wallpaper engines and worker. Back off on repeated unlocks offline. */
+    suspend fun current(store: SeedStore, ttl: Long, force: Boolean = false): Coin? = lock.withLock {
+        val id = store.coinId
+        val last = store.coin
+        if (!force && last?.id == id && System.currentTimeMillis() - last.fetchedAt in 0 until ttl) return last
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && id == lastId && now - lastAttempt < 60_000L) return null
+        lastAttempt = now
+        lastId = id
+        try {
+            fetch(listOf(id)).firstOrNull { it.id == id }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            lastId = null
+            throw e
+        } catch (_: Exception) { null }
+    }
+
     /**
      * Our proxy first (it holds the API key). If it can't be reached, CoinGecko's public endpoint,
      * which needs no key, so the app still shows the real weather and no key ever ships in the APK.
      */
     suspend fun fetch(ids: List<String>): List<Coin> = withContext(Dispatchers.IO) {
         val joined = ids.joinToString(",")
-        runCatching { fromProxy(joined) }.getOrElse { fromPublicApi(joined) }
+        val result = try {
+            fromProxy(joined).filter(::valid).also { check(it.isNotEmpty()) }
+        } catch (_: Exception) {
+            fromPublicApi(joined).filter(::valid)
+        }
+        result.filter { it.id in ids }
     }
+
+    private fun timestamp(value: String) =
+        runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
+
+    private fun valid(coin: Coin): Boolean = coin.price.isFinite() && coin.price > 0 &&
+        coin.change24h.isFinite() && coin.symbol.isNotBlank() && TOKENS.any { it.id == coin.id }
 
     private fun fromProxy(ids: String): List<Coin> {
         val body = get("${BuildConfig.WEATHER_URL}/weather?ids=$ids")
@@ -60,8 +96,9 @@ object MarketClient {
             val c = coins.getJSONObject(i)
             val h = c.optJSONArray("horizon")
             Coin(c.getString("id"), c.getString("symbol").uppercase(), c.optDouble("price", 0.0),
-                c.optDouble("change1h", 0.0), c.optDouble("change24h", 0.0), now,
-                change7d = c.optDouble("change7d", 0.0),
+                c.optDouble("change1h", 0.0), c.optDouble("change24h", Double.NaN), now,
+                change7d = c.optDouble("change7d", Double.NaN),
+                updatedAt = timestamp(c.optString("updatedAt")),
                 horizon = FloatArray(h?.length() ?: 0) { j -> h!!.optDouble(j, 0.5).toFloat() },
                 image = c.optString("image").takeIf { it.startsWith("https://") })
         }
@@ -76,8 +113,9 @@ object MarketClient {
             val r = rows.getJSONObject(i)
             Coin(r.getString("id"), r.getString("symbol").uppercase(), r.optDouble("current_price", 0.0),
                 r.optDouble("price_change_percentage_1h_in_currency", 0.0),
-                r.optDouble("price_change_percentage_24h_in_currency", r.optDouble("price_change_percentage_24h", 0.0)), now,
-                change7d = r.optDouble("price_change_percentage_7d_in_currency", 0.0),
+                r.optDouble("price_change_percentage_24h_in_currency", r.optDouble("price_change_percentage_24h", Double.NaN)), now,
+                change7d = r.optDouble("price_change_percentage_7d_in_currency", Double.NaN),
+                updatedAt = timestamp(r.optString("last_updated")),
                 image = r.optString("image").takeIf { it.startsWith("https://") })
         }
     }
@@ -124,12 +162,23 @@ object MarketWeather {
         return base.copy(rain = maxOf(base.rain, rain))
     }
 
+    fun isStale(coin: Coin, now: Long = System.currentTimeMillis()) =
+        coin.updatedAt <= 0 || now - coin.updatedAt > 15 * 60_000L
+
+    fun time(coin: Coin): String = if (coin.updatedAt <= 0) "Time unknown" else
+        java.time.Instant.ofEpochMilli(coin.updatedAt).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d · HH:mm", java.util.Locale.ENGLISH))
+
     fun change(coin: Coin): String {
+        val magnitude = abs(coin.change24h)
+        if (magnitude < 0.05) return "0.0%"
         val sign = if (coin.change24h >= 0) "+" else "−"
-        return "$sign${"%.1f".format(abs(coin.change24h))}%"
+        if (magnitude < 1 && magnitude >= 0.95) return "$sign${"%.2f".format(kotlin.math.floor(magnitude * 100) / 100)}%"
+        return "$sign${"%.1f".format(magnitude)}%"
     }
 
     fun change7d(coin: Coin): String {
+        if (!coin.change7d.isFinite()) return "—"
         val sign = if (coin.change7d >= 0) "+" else "−"
         return "$sign${"%.1f".format(abs(coin.change7d))}%"
     }

@@ -1,6 +1,14 @@
 package com.unchart.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.util.Log
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.glance.background
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -54,11 +62,7 @@ private data class WidgetWorld(
     val coin: Coin?,
     val seeker: SeekerIdentity?,
 ) {
-    /** Text over the sky (top): dark unless the sky is night. */
-    val ink get() = if (dna.palette.night) Color(0xFFF2ECE1) else Color(0xFF2B2630)
-
-    /** Text over the ground (bottom): the nearest ridge is dark in every palette, so paper reads best. */
-    val onGround get() = Color(0xFFF2ECE1)
+    val onGround get() = Color(0xFFFFFAF4)
 
     companion object {
         fun load(context: Context): WidgetWorld {
@@ -89,15 +93,22 @@ private fun worldImage(context: Context, world: WidgetWorld, size: DpSize): Imag
     return ImageProvider(bitmap)
 }
 
-/** "Window": your world with today's weather and the market line. Resizes from a strip to a large window. */
+// Glance reuses a running composition for subsequent updateAll calls. Read its revision inside
+// provideContent so a second choice made while the launcher is still composing is visible too.
+@Composable
+private fun currentWorld(context: Context): WidgetWorld {
+    val revision by Widgets.revision.collectAsState()
+    return remember(revision) { WidgetWorld.load(context) }
+}
+
+/** Window and Seal expose market data only, including on lock screen hosts. */
 class WindowWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val world = WidgetWorld.load(context)
         provideContent {
+            val world = currentWorld(context)
             val size = LocalSize.current
-            val ink = ColorProvider(world.ink)
             val onGround = ColorProvider(world.onGround)
             Box(
                 GlanceModifier.fillMaxSize().cornerRadius(24.dp).clickable(actionStartActivity<MainActivity>()),
@@ -108,19 +119,22 @@ class WindowWidget : GlanceAppWidget() {
                     contentScale = ContentScale.Crop,
                     modifier = GlanceModifier.fillMaxSize(),
                 )
-                Column(GlanceModifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        world.mood.label,
-                        style = TextStyle(color = onGround, fontSize = if (size.height < 100.dp) 18.sp else 24.sp, fontFamily = FontFamily.Serif),
-                    )
-                    Text(
-                        world.coin?.let(MarketWeather::line) ?: "Open Unchart to read the market",
-                        style = TextStyle(color = onGround, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
-                    )
-                }
-                world.seeker?.domain?.let { name ->
-                    Box(GlanceModifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.TopEnd) {
-                        Text(name, style = TextStyle(color = ink, fontSize = 12.sp, fontFamily = FontFamily.Serif))
+                val compact = size.height < 108.dp || size.width < 165.dp
+                Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                    Column(
+                        GlanceModifier.background(Color(0xCC241F2C)).cornerRadius(16.dp)
+                            .padding(horizontal = if (compact) 8.dp else 13.dp, vertical = if (compact) 4.dp else 8.dp),
+                    ) {
+                        val coin = world.coin
+                        if (!compact && coin != null) {
+                            Text(world.mood.label, style = TextStyle(color = onGround, fontSize = 21.sp, fontFamily = FontFamily.Serif))
+                        }
+                        Text(coin?.let(MarketWeather::line) ?: "Open Unchart",
+                            style = TextStyle(color = onGround, fontSize = if (compact) 11.sp else 13.sp))
+                        if (coin != null) {
+                            val source = if (compact) "CoinGecko" else "CoinGecko · ${MarketWeather.time(coin)}"
+                            Text(source, style = TextStyle(color = onGround, fontSize = 11.sp))
+                        }
                     }
                 }
             }
@@ -133,8 +147,8 @@ class SealWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val world = WidgetWorld.load(context)
         provideContent {
+            val world = currentWorld(context)
             val size = LocalSize.current
             val side = min(size.width.value, size.height.value).dp
             Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -149,11 +163,19 @@ class SealWidget : GlanceAppWidget() {
                         modifier = GlanceModifier.fillMaxSize(),
                     )
                     world.coin?.let { coin ->
-                        Text(
-                            "${coin.symbol} ${MarketWeather.change(coin)}",
-                            modifier = GlanceModifier.padding(bottom = side / 7),
-                            style = TextStyle(color = ColorProvider(world.onGround), fontSize = 11.sp, fontFamily = FontFamily.Monospace),
-                        )
+                        Column(
+                            GlanceModifier.fillMaxSize().background(Color(0x80201B2A)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val label = ColorProvider(world.onGround)
+                            Text(coin.symbol, style = TextStyle(color = label, fontSize = if (side < 100.dp) 13.sp else 20.sp, fontFamily = FontFamily.Serif))
+                            Text(MarketWeather.change(coin), style = TextStyle(color = label, fontSize = if (side < 100.dp) 12.sp else 17.sp))
+                            if (side >= 108.dp) {
+                                Text("24h · ${MarketWeather.time(coin).substringAfterLast("· ")}", style = TextStyle(color = label, fontSize = 11.sp))
+                            }
+                            Text("CoinGecko", style = TextStyle(color = label, fontSize = 10.sp))
+                        }
                     }
                 }
             }
@@ -161,20 +183,47 @@ class SealWidget : GlanceAppWidget() {
     }
 }
 
-class WindowWidgetReceiver : GlanceAppWidgetReceiver() {
+abstract class MarketReceiver : GlanceAppWidgetReceiver() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        MarketWorker.schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        MarketWorker.schedule(context)
+    }
+}
+
+class WindowWidgetReceiver : MarketReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WindowWidget()
 }
 
-class SealWidgetReceiver : GlanceAppWidgetReceiver() {
+class SealWidgetReceiver : MarketReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SealWidget()
 }
 
 object Widgets {
-    /** Redraws every Unchart widget with the stored world and the latest market reading. */
+    val revision = MutableStateFlow(0L)
+
+    fun installed(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return listOf(WindowWidgetReceiver::class.java, SealWidgetReceiver::class.java).any {
+            manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty()
+        }
+    }
+
     suspend fun refresh(context: Context) {
-        runCatching {
-            WindowWidget().updateAll(context)
-            SealWidget().updateAll(context)
+        if (!installed(context)) return
+        revision.update { it + 1 }
+        for (widget in listOf(WindowWidget(), SealWidget())) {
+            try {
+                widget.updateAll(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Unchart", "Widget refresh failed", e)
+            }
         }
     }
 }

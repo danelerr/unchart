@@ -10,30 +10,33 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.unchart.SeedStore
 import com.unchart.market.MarketClient
-import com.unchart.market.MarketWeather
 import java.util.concurrent.TimeUnit
 
 /**
- * Every 30 minutes, with network: read the market and redraw the widgets, so they never show an old day.
+ * Best effort every 30 minutes, only with a placed widget, network and sufficient battery.
  * The wallpaper also refreshes when it becomes visible; this keeps widgets current when it isn't.
  * https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work
  */
 class MarketWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (!Widgets.installed(applicationContext)) return Result.success()
         val store = SeedStore(applicationContext)
-        val coin = runCatching { MarketClient.fetch(listOf(store.coinId)).firstOrNull() }.getOrNull() ?: return Result.retry()
-        store.coin = coin
-        store.mood = MarketWeather.mood(coin)
-        Widgets.refresh(applicationContext)
+        val coin = MarketClient.current(store, 5 * 60_000L) ?: return Result.success() // Next periodic run will try again.
+        if (store.accept(coin)) Widgets.refresh(applicationContext)
         return Result.success()
     }
 
     companion object {
         fun schedule(context: Context) {
+            val manager = WorkManager.getInstance(context)
+            if (!Widgets.installed(context)) {
+                manager.cancelUniqueWork("unchart-market")
+                return
+            }
             val request = PeriodicWorkRequestBuilder<MarketWorker>(30, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("unchart-market", ExistingPeriodicWorkPolicy.KEEP, request)
+            manager.enqueueUniquePeriodicWork("unchart-market", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

@@ -3,7 +3,6 @@ package com.unchart.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -84,7 +83,9 @@ fun LiquidTokenList(
     val hover by rememberUpdatedState(onHover)
     val start = tokens.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
 
-    val glass = remember(scope, count) {
+    val glass = remember(scope, count, rowPx) {
+        // The animation lags a quick tap. Commit the finger position, never its last rendered frame.
+        var finger = start.toFloat()
         DampedDragAnimation(
             animationScope = scope,
             initialValue = start.toFloat(),
@@ -93,16 +94,26 @@ fun LiquidTokenList(
             initialScale = 1f,
             pressedScale = 1.04f,
             // The glass flows to the touched row first, then follows the finger.
-            onDragStarted = { position -> updateValue(position.y / rowPx - 0.5f) },
+            onDragStarted = { position ->
+                finger = position.y / rowPx - 0.5f
+                updateValue(finger)
+            },
             onDragStopped = {
-                val index = targetValue.roundToInt().coerceIn(0, count - 1)
+                val index = finger.roundToInt().coerceIn(0, count - 1)
                 animateToValue(index.toFloat())
                 scope.launch {
-                    delay(340) // let the glass land before the sheet leaves
+                    delay(160) // let the glass land before the sheet leaves
                     currentTokens.getOrNull(index)?.let(choose)
                 }
             },
-            onDrag = { _, drag -> updateValue(targetValue + drag.y / rowPx) },
+            onDragCancelled = {
+                animateToValue(start.toFloat())
+                hover(null)
+            },
+            onDrag = { _, drag ->
+                finger += drag.y / rowPx
+                updateValue(finger)
+            },
         )
     }
     val under by remember(glass) { derivedStateOf { glass.value.roundToInt().coerceIn(0, count - 1) } }
@@ -177,8 +188,7 @@ private fun TokenRow(coin: Coin, emphasized: Boolean, fg: Color, modifier: Modif
             modifier = Modifier.padding(start = 12.dp).width(60.dp),
             style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, fontWeight = weight, color = fg),
         )
-        Text(name, maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.75f)))
-        Spacer(Modifier.weight(1f))
+        Text(name, modifier = Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.75f)))
         Column(horizontalAlignment = Alignment.End) {
             Text(MarketWeather.change(coin), style = TextStyle(fontFamily = PlexMono, fontSize = 14.sp, color = fg))
             Text("7d ${MarketWeather.change7d(coin)}", style = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = fg.copy(alpha = 0.7f)))

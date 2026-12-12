@@ -4,30 +4,39 @@ import android.content.Context
 import com.unchart.chain.SeekerIdentity
 import com.unchart.market.Coin
 import com.unchart.world.Mood
+import com.unchart.world.Scene
 import com.unchart.world.WorldDna
 
 /**
  * Remembers the world on this phone, so the wallpaper and the widgets can draw it without
- * asking the wallet again. Only the seed and the public address are stored.
+ * asking the wallet again. The original signature is also kept locally for Freeze.
  */
-class SeedStore(context: Context) {
-    private val prefs = context.getSharedPreferences("unchart", Context.MODE_PRIVATE)
+class SeedStore(context: Context, name: String = "unchart") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
+    /** Saves a world. A different world starts in the scene its own signature chose. */
     fun save(dna: WorldDna, address: String?, demoIndex: Int?, signature: ByteArray? = null) {
-        prefs.edit()
-            .putString(KEY_SEED, dna.seedHex)
+        val edit = prefs.edit()
+        if (prefs.getString(KEY_SEED, null) != dna.seedHex) edit.remove(KEY_SCENE)
+        edit.putString(KEY_SEED, dna.seedHex)
             .putString(KEY_SIGNATURE, signature?.joinToString("") { "%02x".format(it) })
             .putString(KEY_ADDRESS, address)
             .putInt(KEY_DEMO, demoIndex ?: -1)
             .apply()
     }
 
+    /** The scene the user picked for this world, or null to keep the one its signature chose. */
+    var scene: Scene?
+        get() = Scene.entries.find { it.name == prefs.getString(KEY_SCENE, null) }
+        set(value) = prefs.edit().putString(KEY_SCENE, value?.name).apply()
+
     fun load(): Saved? {
         val hex = prefs.getString(KEY_SEED, null) ?: return null
         val seed = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         if (seed.size != 32) return null
         val demo = prefs.getInt(KEY_DEMO, -1).takeIf { it >= 0 }
-        return Saved(WorldDna.fromSeed(seed), prefs.getString(KEY_ADDRESS, null), demo)
+        val dna = WorldDna.fromSeed(seed)
+        return Saved(scene?.let(dna::styled) ?: dna, prefs.getString(KEY_ADDRESS, null), demo)
     }
 
     /** The weather the user is looking at. Until market data arrives, it is the preview they picked. */
@@ -51,7 +60,8 @@ class SeedStore(context: Context) {
                 change1h = prefs.getFloat(KEY_COIN_1H, 0f).toDouble(),
                 change24h = prefs.getFloat(KEY_COIN_24H, 0f).toDouble(),
                 fetchedAt = prefs.getLong(KEY_COIN_AT, 0L),
-                change7d = prefs.getFloat(KEY_COIN_7D, 0f).toDouble(),
+                updatedAt = prefs.getLong("source_time", 0L),
+                change7d = prefs.getFloat(KEY_COIN_7D, Float.NaN).toDouble(),
                 horizon = prefs.getString(KEY_COIN_HORIZON, "").orEmpty().split(',').mapNotNull { it.toFloatOrNull() }.toFloatArray(),
                 image = prefs.getString(KEY_COIN_IMAGE, null),
             )
@@ -60,6 +70,8 @@ class SeedStore(context: Context) {
             if (value == null) return
             prefs.edit()
                 .putString(KEY_COIN_ID, value.id)
+                .putString(KEY_COIN_CHOICE, value.id)
+                .putLong("source_time", value.updatedAt)
                 .putString(KEY_COIN_SYMBOL, value.symbol)
                 .putFloat(KEY_COIN_PRICE, value.price.toFloat())
                 .putFloat(KEY_COIN_1H, value.change1h.toFloat())
@@ -92,9 +104,19 @@ class SeedStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_STORY, value).apply()
 
     /** The coin whose market sets the weather. */
-    var coinId: String
+    val coinId: String
         get() = prefs.getString(KEY_COIN_CHOICE, "solana") ?: "solana"
-        set(value) = prefs.edit().putString(KEY_COIN_CHOICE, value).apply()
+
+
+    // All app, service and worker writes share one process. Reject late results after a switch.
+    fun accept(value: Coin, selected: Boolean = false): Boolean = synchronized(SeedStore::class.java) {
+        if (!selected && value.id != coinId) return false
+        val previous = coin
+        if (previous?.id == value.id && previous.updatedAt > value.updatedAt) return false
+        coin = value
+        mood = com.unchart.market.MarketWeather.mood(value)
+        true
+    }
 
     fun clear() {
         val keepCoin = coinId
@@ -132,5 +154,6 @@ class SeedStore(context: Context) {
         const val KEY_SKR = "skr"
         const val KEY_SKR_CHECKED = "skr_checked"
         const val KEY_GENESIS = "genesis"
+        const val KEY_SCENE = "scene"
     }
 }
