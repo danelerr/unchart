@@ -3,8 +3,9 @@
 **Know the market without opening a chart.**
 
 Unchart is a live wallpaper for Solana phones. Your wallet's signature paints a watercolor world that no one
-else has, and the market sets its weather: when the token you follow falls, your world fades into mist; when it
-recovers, color comes back. You glance at your phone and you know how the day is going, without opening a chart.
+else has, and the market sets its weather: when the token you follow falls, fog rolls in; when it rises, the sun
+comes out; its last seven days are the shape of the farthest mountains. You glance at your phone and you know how
+the day is going, without opening a chart.
 
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
 Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev)
@@ -17,25 +18,30 @@ Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.de
 flowchart LR
     W[Your wallet<br/>Seeker Connect / MWA] -- signs a fixed message --> S[Ed25519 signature]
     S -- SHA-256 --> D[World DNA<br/>palette, ridges, water, sun]
-    C[CoinGecko API] -- via Cloudflare Worker --> M[Market reading<br/>24 h and 1 h change]
-    M --> X[Weather<br/>Mist, Clear, Bloom, rain]
+    C[CoinGecko API] -- via Cloudflare Worker --> M[Market reading<br/>24 h, 1 h, 7-day sparkline]
+    M --> X[Weather and horizon<br/>Foggy, Clear, Sunny, rain<br/>the week as the far ridge]
     D --> R[AGSL shader]
     X --> R
     R --> A[App] & L[Live wallpaper]
     A -- Freeze this moment --> P[Unchart program on Solana]
 ```
 
-1. **Your signature paints your world.** The app asks your wallet to sign one fixed message. Ed25519 is
-   deterministic, so the same wallet always produces the same signature and therefore the same world, on any
-   phone, with nothing stored on a server. SHA-256 of the signature is the seed; its 32 bytes pick one of eight
-   hand-made palettes, three or four ridge lines, water, clouds and where the sun sits.
-2. **The market sets the weather.** A 5 % move in 24 hours is the full swing: a drop fades the world into
-   **Mist** (grey, low sun), a flat day is **Clear**, a rise brings **Bloom** (warm, saturated, high sun). Fast
-   moves in the last hour add rain. You pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC.
+1. **Your signature paints your world.** One tap: the wallet opens once, connects and signs one fixed message,
+   shown in plain text (see [What you sign](#what-you-sign)). Ed25519 is deterministic, so the same wallet always
+   produces the same signature and therefore the same world, on any phone, with nothing stored on a server.
+   SHA-256 of the signature is the seed; its 32 bytes pick one of eight hand-made palettes, three or four ridge
+   lines, water, clouds and where the sun sits. A short story over the painting then explains what just happened.
+2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy** (grey, low sun), a flat
+   day is **Clear**, a rise of 1 % or more is **Sunny** (warm, saturated, high sun). The light follows the square
+   root of the move, so small days already show and a 4 % move is the full swing. Fast moves in the last hour add
+   rain. The farthest ridge is the coin's last 7 days from CoinGecko, so the week is always on the horizon. You
+   pick whose market it is: SOL, SKR, JUP, BONK, WIF or BTC. The screen says it in words too: "Sunny · BTC is up
+   1.9% today".
 3. **It lives on your home screen.** The live wallpaper plays a short transition each time you unlock, from the
    weather you last saw to the current one, and then stays still to save battery.
-4. **Freeze this moment.** One tap records the moment on Solana with Unchart's own program, which also proves on
-   chain that the world's seed came from your signature. Unchart pays the fees; you only sign.
+4. **Freeze this moment.** A short sheet says what it does, then one approval in the wallet records the moment on
+   Solana with Unchart's own program, which also proves on chain that the world's seed came from your signature.
+   Unchart pays the fees; you only sign.
 5. **Widgets.** *Window* shows your world with today's weather, from a strip to a large window; *Seal* shows it in
    a small circle with the day's change. They refresh when the app or the wallpaper reads the market, and every
    30 minutes with WorkManager.
@@ -97,19 +103,57 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
 ### Wallet
 
 Created from the official template (`npx solana-mobile create … kotlin-compose-minimal`), signing through
-**Seeker Connect** (Mobile Wallet Adapter underneath). One detail worth knowing: MWA's `sign_messages` returns the
-message with the signature appended; the seed is taken from the bare 64-byte signature, which is what the program
-verifies. A unit test covers both formats.
+**Seeker Connect** (Mobile Wallet Adapter underneath). Connecting and signing happen inside one `transact` session,
+so the wallet opens once. One detail worth knowing: MWA's `sign_messages` returns the message with the signature
+appended; the seed is taken from the bare 64-byte signature, which is what the program verifies. A unit test
+covers both formats.
+
+### What you sign
+
+Two signatures in Unchart's life, both shown by the wallet before you approve:
+
+| When | What the wallet shows | Standard |
+|---|---|---|
+| Painting your world | The fixed message below, as plain text | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
+| Freezing a moment | A devnet transaction with two instructions: the Ed25519 check and Unchart's `freeze`. No transfer, and the fee payer is Unchart's sponsor | [MWA `sign_transactions`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
+
+```text
+Unchart
+
+Sign to paint your world.
+This signature is the seed of your landscape. It moves no funds and approves nothing.
+```
+
+The wallet also shows the app as **verified**, because Unchart's identity URI serves a
+[Digital Asset Links](https://developer.android.com/training/app-links/verify-android-applinks) file that matches
+the APK's certificate.
+
+Why not [Sign In With Solana](https://github.com/phantom/sign-in-with-solana): a sign-in message carries a nonce
+and a time, so it changes every time, and Unchart needs the same message to give the same signature forever (that
+is the whole idea: your world can always be painted again). Why not the
+[off-chain message format](https://docs.anza.xyz/proposals/off-chain-message-signing): wallets don't all support it
+yet, and a plain UTF-8 message is what every MWA wallet already displays as text.
 
 ## CoinGecko
 
 The API key never ships in the app. A Cloudflare Worker ([`worker/`](worker/src/index.ts)) keeps it as a secret
 and serves `/weather?ids=…`, built on
 [`/coins/markets`](https://docs.coingecko.com/reference/coins-markets) with
-`price_change_percentage=1h,24h`. Answers are cached for one minute, so every phone shares the same few upstream
-calls. The app reads the 24 h change (light, color, sun height) and the 1 h change (rain). If the Worker can't be
-reached, the app falls back to CoinGecko's public endpoint, which needs no key. Data is attributed in the app as
-"Market data by CoinGecko".
+`price_change_percentage=1h,24h,7d` and `sparkline=true`. Answers are cached for one minute, so every phone shares
+the same few upstream calls. What the app does with each field:
+
+| CoinGecko field | Where you see it |
+|---|---|
+| `price_change_percentage_24h_in_currency` | Light, color and sun height; the words "Sunny · BTC is up 1.9% today" |
+| `price_change_percentage_1h_in_currency` | Rain, when the last hour moved fast |
+| `sparkline_in_7d` | The farthest ridge: the Worker averages the week into 56 points (0 to 1) and the shader draws them as mountains |
+| `price_change_percentage_7d_in_currency` | "The far mountains are BTC's last 7 days (+8.2%)" and the token picker |
+| `image` | The coin's icon in the panel and the token picker |
+| `current_price` | Stored with every frozen moment on chain |
+
+If the Worker can't be reached, the app falls back to CoinGecko's public endpoint, which needs no key (the world
+then keeps its own far ridge until the Worker answers again). Data is attributed in the app as "Market data by
+CoinGecko".
 
 ## Battery
 
