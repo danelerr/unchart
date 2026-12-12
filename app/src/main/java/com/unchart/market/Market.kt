@@ -69,14 +69,16 @@ object MarketClient {
 
     // https://docs.coingecko.com/reference/coins-markets
     private fun fromPublicApi(ids: String): List<Coin> {
-        val body = get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=$ids&price_change_percentage=1h,24h")
+        val body = get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=$ids&price_change_percentage=1h,24h,7d")
         val rows = JSONArray(body)
         val now = System.currentTimeMillis()
         return (0 until rows.length()).map { i ->
             val r = rows.getJSONObject(i)
             Coin(r.getString("id"), r.getString("symbol").uppercase(), r.optDouble("current_price", 0.0),
                 r.optDouble("price_change_percentage_1h_in_currency", 0.0),
-                r.optDouble("price_change_percentage_24h_in_currency", r.optDouble("price_change_percentage_24h", 0.0)), now)
+                r.optDouble("price_change_percentage_24h_in_currency", r.optDouble("price_change_percentage_24h", 0.0)), now,
+                change7d = r.optDouble("price_change_percentage_7d_in_currency", 0.0),
+                image = r.optString("image").takeIf { it.startsWith("https://") })
         }
     }
 
@@ -95,8 +97,9 @@ object MarketClient {
 }
 
 /**
- * The market sets the weather. A 5% move in 24 hours is the full swing: a drop fades the world
- * into Mist, a rise brings it to Bloom. Fast moves in the last hour add rain.
+ * The market sets the weather. A 4% move in 24 hours is the full swing, and the light follows the square root
+ * of the move so small days already show: a drop of 1% or more is Foggy, a rise of 1% or more is Sunny.
+ * Fast moves in the last hour add rain.
  */
 object MarketWeather {
     /** A 4% day is the full swing; the square root makes 1-2% days already visible, as they feel in crypto. */
