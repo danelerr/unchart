@@ -27,9 +27,9 @@ data class Weather(
     val sun: Color,
 ) {
     companion object {
-        val Mist = Weather(light = 0.62f, mist = 0.8f, saturation = 0.5f, rain = 0.25f, sunHeight = 0.06f, sunRadius = 0.042f, sun = Mood.Mist.sun)
+        val Mist = Weather(light = 0.62f, mist = 0.8f, saturation = 0.3f, rain = 0.25f, sunHeight = 0.06f, sunRadius = 0.042f, sun = Mood.Mist.sun)
         val Clear = Weather(light = 0.85f, mist = 0.3f, saturation = 1f, rain = 0f, sunHeight = 0.42f, sunRadius = 0.046f, sun = Mood.Clear.sun)
-        val Bloom = Weather(light = 1f, mist = 0.08f, saturation = 1.18f, rain = 0f, sunHeight = 0.72f, sunRadius = 0.05f, sun = Mood.Bloom.sun)
+        val Bloom = Weather(light = 1f, mist = 0.08f, saturation = 1.22f, rain = 0f, sunHeight = 0.72f, sunRadius = 0.05f, sun = Mood.Bloom.sun)
 
         fun of(mood: Mood) = when (mood) {
             Mood.Mist -> Mist

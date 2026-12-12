@@ -30,6 +30,7 @@ uniform float uMist;
 uniform float uSat;
 uniform float uRain;
 uniform float uWater;
+uniform float uScene;
 uniform float uCloud;
 uniform float uNight;
 uniform float uReveal;
@@ -94,7 +95,11 @@ float horizonRidge(float x01, float4 r) {
 }
 
 float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, float k, float haze, float3 mistCol) {
-    float inside = smoothstep(0.0, 0.0035, h - q.y);
+    // Far washes were laid wet on wet: their edge bleeds softly into the sky. Near ones dried with a hard edge.
+    float near = k / 3.0;
+    float soft = mix(0.018, 0.0035, near);
+    float bleed = (vnoise(float2(q.x * 38.0 + k * 7.0, q.y * 6.0)) - 0.5) * soft * 1.6;
+    float inside = smoothstep(-soft * 0.3, soft, h - q.y + bleed);
     if (inside <= 0.0) {
         return col;
     }
@@ -104,15 +109,39 @@ float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, floa
     float drift = vnoise(q * float2(1.3, 2.6) + float2(k * 3.1, 9.0));
     float3 c = pigment * (0.80 + 0.40 * wash);
     c = mix(c, c * float3(1.06, 0.98, 0.92), smoothstep(0.35, 0.75, drift) * 0.6);
-    c = mix(c, c * float3(0.92, 0.97, 1.06), smoothstep(0.65, 0.25, drift) * 0.6);
+    c = mix(c, c * float3(0.92, 0.97, 1.06), (1.0 - smoothstep(0.25, 0.65, drift)) * 0.6);
     // Pigment settles lower in the wash.
     c = mix(c, c * 0.80, clamp(depth * 3.0, 0.0, 1.0));
-    // Dark line where the wet edge dried, and granulation in the paper grain.
-    float edge = exp(-depth * 140.0);
-    c *= 1.0 - 0.34 * edge;
+    // Blooms: where water crept back into a drying wash it pushed the pigment out, leaving a pale patch
+    // with a darker frill. Every painter fights them; here they are what makes it paint, not vector.
+    float b = fbm2(q * float2(2.4, 4.1) + float2(k * 9.0 + uNoise.x, k * 4.0));
+    float pale = smoothstep(0.68, 0.72, b);
+    float frill = smoothstep(0.655, 0.68, b) * (1.0 - smoothstep(0.68, 0.70, b));
+    c = mix(c, mix(c, float3(uPaper.rgb), 0.2), pale * 0.7);
+    c *= 1.0 - 0.12 * frill;
+    if (uScene == 2.0) {
+        // Dunes: the crest catches the light instead of drying dark.
+        c = mix(c, mix(c, float3(uPaper.rgb), 0.38), exp(-depth * 70.0));
+    } else {
+        // Dark line where the wet edge dried, stronger on the near washes.
+        float edge = exp(-depth * 140.0);
+        c *= 1.0 - 0.34 * edge * mix(0.45, 1.0, near);
+    }
     c *= 0.90 + 0.12 * vnoise(fc * 0.9 + float2(k * 41.0, 0.0));
     c = mix(c, mistCol, haze);
     return mix(col, c, inside);
+}
+
+// At most one tree per cell. The boughs taper in tiers and sit above the ridge,
+// so their shadows never streak into the wash beneath them.
+float fir(float2 point, float seed) {
+    float cell = floor(point.x);
+    float r = hash12(float2(cell, seed));
+    float y = point.y / (0.25 + r * 0.75);
+    float x = abs(fract(point.x) - 0.5 + 0.07 * sin(4.0 * y + cell));
+    float width = (1.0 - y) * (0.19 + 0.24 * (1.0 - fract(y * 4.5)));
+    return (1.0 - smoothstep(width, width + 0.046, x)) * smoothstep(-0.06, 0.0, y) *
+        (1.0 - smoothstep(0.86, 1.0, y)) * smoothstep(0.14, 0.34, r);
 }
 
 float3 world(float2 fragCoord) {
@@ -130,7 +159,22 @@ float3 world(float2 fragCoord) {
     float3 mistCol = mix(skyHor, paper, 0.45);
     float3 sunCol = float3(uSun.rgb);
 
-    float3 col = mix(skyHor, skyTop, smoothstep(0.3, 1.0, q.y));
+    // Scenes are layouts of the same world: the palette, the ridge shapes and the sun always come from the
+    // signature. 0 valley, 1 coast, 2 dunes.
+    bool coast = uScene == 1.0;
+    bool dunes = uScene == 2.0;
+    bool night = uNight > 0.5;
+    float pick = fract(uNoise.x * 0.713 + uNoise.y * 0.291);
+    float3 col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
+    // A wet-on-wet glow behind the land, warmer and wider the brighter the day.
+    float glow = 1.0 - smoothstep(0.0, 0.38, abs(q.y - 0.62 + w.x * 0.08));
+    col = mix(col, night ? float3(0.93, 0.46, 0.62) : float3(1.0, 0.70, 0.52), glow * (night ? 0.3 : 0.23) * uLight);
+    if (night) {
+        // Night palettes: a faint ribbon of light, painted wet into the sky.
+        float arc = 0.84 + 0.09 * sin(6.0 * q.x + uNoise.y) + w.y * 0.08;
+        float ribbon = exp(-abs(q.y - arc) * 16.0) * (0.6 + 0.4 * vnoise(q * float2(90.0, 1.2)));
+        col += float3(0.13, 0.46, 0.44) * ribbon * (1.0 - 0.55 * uMist) * uLight;
+    }
     col *= 0.92 + 0.16 * fbm4(q * float2(1.4, 2.8) + uNoise * 0.5);
 
     float star = step(0.9965, hash12(floor(fc * 0.5))) * smoothstep(0.55, 0.95, q.y) * uNight;
@@ -139,15 +183,18 @@ float3 world(float2 fragCoord) {
     float2 sp = float2(uSunPos.x * aspect, uSunPos.y);
     float d = length(q - sp);
     float halo = exp(-max(d - uSunR, 0.0) / (uSunR * 1.8));
-    float sunIn = 1.0;
-    col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight * sunIn);
-    float disk = smoothstep(uSunR, uSunR - 0.004, d + w.x * 0.012);
-    float3 diskCol = sunCol * (0.92 + 0.12 * fbm2(q * 18.0));
-    col = mix(col, diskCol, disk * sunIn);
+    col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight);
+    float dd = d + w.x * 0.009 + (vnoise(q * 26.0 + uNoise) - 0.5) * 0.008;
+    float disk = 1.0 - smoothstep(uSunR - 0.004, uSunR + 0.001, dd);
+    float pool = smoothstep(uSunR * 0.5, uSunR, dd);
+    float3 diskCol = sunCol * mix(1.08, 0.80, pool) * (0.9 + 0.16 * vnoise(q * 150.0)) * (0.94 + 0.1 * fbm2(q * 18.0));
+    // On a strong day the sun burns orange: the clearest sign that the token is up.
+    if (!night) diskCol = mix(diskCol, float3(1.0, 0.54, 0.31), smoothstep(0.84, 0.99, uLight) * 0.78);
+    col = mix(col, diskCol, disk);
     // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
-    float rim = smoothstep(uSunR + 0.006, uSunR + 0.002, d + w.y * 0.006) - smoothstep(uSunR + 0.001, uSunR - 0.002, d + w.y * 0.006);
+    float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
     float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
-    col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis * sunIn);
+    col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
 
     float cn = fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
     float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
@@ -156,41 +203,85 @@ float3 world(float2 fragCoord) {
     col = mix(col, mix(paper, skyTop, 0.25), cloud * 0.85);
     col *= 1.0 - 0.06 * cloudEdge * cloudMask;
 
-    // A uniform branch costs nothing on the GPU (every pixel takes the same side), and saves one ridge of noise.
+    // The far ridge is the week of the token you follow (when there is one).
     float h0 = uHorizonMix > 0.5 ? horizonRidge(q.x / aspect, uRidge0) : ridgeHeight(q.x, uRidge0, 1.0);
-    float h1 = ridgeHeight(q.x, uRidge1, 0.6);
-    float h2 = ridgeHeight(q.x, uRidge2, 0.2);
-    float h3 = ridgeHeight(q.x, uRidge3, 0.0);
+    float h1;
+    float h2 = 0.0;
+    float h3;
+    float x01 = q.x / aspect;
+    if (coast) {
+        // A headland on one side, the open sea on the other. The week is a distant coast across the water.
+        float side = pick < 0.5 ? x01 : 1.0 - x01;
+        float land = 1.0 - smoothstep(0.30, 0.78, side + w.x * 0.1);
+        h0 = 0.47 + (h0 - 0.55) * 0.55;
+        h1 = mix(0.36, ridgeHeight(q.x, uRidge1, 0.75) + 0.04, land);
+        h2 = mix(0.34, ridgeHeight(q.x, uRidge2, 0.35) + 0.01, land * 0.85);
+        h3 = -1.0;
+    } else if (dunes) {
+        // Long dunes, softer and wider than mountains, from the same ridges.
+        h0 = 0.53 + (h0 - 0.55) * 0.75;
+        h1 = ridgeHeight(q.x * 0.55 + 3.0, uRidge1, 0.0) - 0.035;
+        h2 = ridgeHeight(q.x * 0.5 + 7.0, uRidge2, 0.0) - 0.04;
+        h3 = ridgeHeight(q.x * 0.42 + 11.0, uRidge3, 0.0) - 0.05;
+    } else {
+        h1 = ridgeHeight(q.x, uRidge1, 0.6);
+        h2 = uLayers > 3.5 ? ridgeHeight(q.x, uRidge2, 0.2) : 0.0;
+        h3 = ridgeHeight(q.x, uRidge3, 0.0);
+    }
     float haze = 0.18 + 0.5 * uMist;
     col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
     col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
-    if (uLayers > 3.5) {
+    // Some valleys grow a line of firs along the middle ridge; the signature decides.
+    bool firs = !coast && !dunes && pick > 0.45;
+    if (firs && q.y > h1 - 0.004 && q.y < h1 + 0.035) {
+        float trees = fir(float2(q.x * 94.0, (q.y - h1) / 0.035), uNoise.x);
+        col = mix(col, mix(float3(uL1.rgb), mistCol, haze * 0.65), trees * 0.87);
+    }
+    if (uLayers > 3.5 || coast || dunes) {
         col = paintLayer(col, q, fc, h2, float3(uL2.rgb), 2.0, haze * 0.3, mistCol);
     }
 
     float mn = fbm4(float2(q.x * 1.2 - iTime * 0.012, q.y * 7.0 + uNoise.y));
-    float band = smoothstep(h3, h1, q.y) * (1.0 - smoothstep(h1, h0 + 0.1, q.y));
+    float low = coast ? 0.30 : h3;
+    float band = smoothstep(low, max(low + 0.01, h1), q.y) * (1.0 - smoothstep(h1, max(h0 + 0.1, h1 + 0.01), q.y));
     float mistField = band * (0.25 + 0.75 * mn) * (0.2 + uMist);
     col = mix(col, mistCol, clamp(mistField * 0.9, 0.0, 0.9));
 
     col = paintLayer(col, q, fc, h3, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
 
+    if (firs && q.y > h3 - 0.005 && q.y < h3 + 0.11) {
+        float cluster = 0.36 + 0.64 * smoothstep(0.06, 0.48, abs(uv.x - 0.5));
+        float trees = fir(float2(q.x * 38.0, (q.y - h3) / (0.10 * cluster)), uNoise.y);
+        col = mix(col, float3(uL3.rgb) * (0.94 + 0.12 * w.y), trees);
+    }
     if (uWater > 0.5) {
-        float wl = uRidge3.x - uRidge3.y - 0.02;
+        float wl = coast ? 0.36 : uRidge3.x - uRidge3.y - 0.02;
         if (q.y < wl + 0.01) {
             float t = clamp((wl - q.y) / wl, 0.0, 1.0);
-            float3 near = float3(uL3.rgb);
+            float3 near = float3(coast ? uL2.rgb : uL3.rgb);
             float3 wcol = mix(mix(skyHor, near, 0.35), near * 0.8, t);
-            float rip = vnoise(float2(q.x * 4.0 + iTime * 0.02, q.y * 140.0));
-            wcol = mix(wcol, paper, smoothstep(0.7, 0.9, rip) * 0.25);
-            float glint = exp(-abs(q.x - sp.x) * 14.0) * smoothstep(0.55, 0.9, rip) * uLight;
-            wcol = mix(wcol, sunCol, glint * 0.5);
-            col = mix(col, wcol, smoothstep(wl, wl - 0.004, q.y + w.y * 0.006));
+            float rip = vnoise(float2(q.x * 3.0 + iTime * 0.02, q.y * 70.0));
+            // The land above is mirrored as a soft, darker band right under the waterline.
+            wcol = mix(wcol, near * 0.7, exp(-(wl - q.y) * 26.0) * 0.45);
+            wcol = mix(wcol, paper, smoothstep(0.8, 0.96, rip) * 0.12);
+            // The sun breaks into strokes on the water, wider toward the viewer.
+            float reflection = abs(q.x - sp.x + (rip - 0.5) * (0.006 + t * 0.04));
+            float broken = (1.0 - smoothstep(0.0, 0.02 + t * 0.03, reflection)) * smoothstep(0.45, 0.7, rip);
+            wcol = mix(wcol, mix(paper, sunCol, 0.35), broken * uLight * 0.6);
+            col = mix(col, wcol, 1.0 - smoothstep(wl - 0.004, wl, q.y + w.y * 0.006));
+            if (coast) {
+                // A strip of wet sand in the foreground, with a pale line where the wave drew back.
+                float shore = 0.07 + 0.05 * fbm4(float2(q.x * 1.6 + uNoise.y, 3.0)) + w.x * 0.03;
+                col = mix(col, paper, (1.0 - smoothstep(0.001, 0.006, abs(q.y - shore - 0.012))) * 0.45);
+                col = paintLayer(col, q, fc, shore, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
+            }
         }
     }
 
-    float rn = vnoise(float2((p.x + p.y * 0.3) * 120.0, p.y * 3.0 + iTime * 2.2));
-    col = mix(col, mistCol, smoothstep(0.93, 0.985, rn) * uRain * 0.55);
+    if (uRain > 0.01) {
+        float rn = vnoise(float2((p.x + p.y * 0.3) * 120.0, p.y * 3.0 + iTime * 2.2));
+        col = mix(col, mistCol, smoothstep(0.93, 0.985, rn) * uRain * 0.55);
+    }
 
     col *= mix(0.84, 1.04, uLight);
     float luma = dot(col, float3(0.299, 0.587, 0.114));
@@ -247,6 +338,19 @@ half4 main(float2 fragCoord) {
 
 private val PAPER = Color(0xFFF2ECE1)
 
+/**
+ * Where the sun sits: x as a fraction of the width, y as a fraction of the height from the bottom. It rises above
+ * the far ridge as the token rises. The unlock animation starts from this point.
+ */
+fun sunPosition(dna: WorldDna, weather: Weather): Pair<Float, Float> {
+    val farTop = when (dna.scene) {
+        Scene.Valley -> dna.ridges[0].base + dna.ridges[0].amplitude
+        Scene.Coast -> 0.52f
+        Scene.Dunes -> 0.58f
+    }
+    return dna.sunX to farTop + (0.92f - farTop) * weather.sunHeight
+}
+
 /** Keeps one RuntimeShader and feeds it a world, a weather, the week's horizon and the clock. */
 class WorldPainter {
     val shader = RuntimeShader(WORLD_SHADER)
@@ -279,10 +383,10 @@ class WorldPainter {
         }
         s.setFloatUniform("uLayers", dna.layerCount.toFloat())
 
-        val farTop = dna.ridges[0].base + dna.ridges[0].amplitude
-        val sunY = farTop + (0.92f - farTop) * weather.sunHeight
-        s.setFloatUniform("uSunPos", dna.sunX, sunY)
-        s.setFloatUniform("uSunR", weather.sunRadius)
+        s.setFloatUniform("uScene", dna.scene.ordinal.toFloat())
+        val (sunX, sunY) = sunPosition(dna, weather)
+        s.setFloatUniform("uSunPos", sunX, sunY)
+        s.setFloatUniform("uSunR", weather.sunRadius * if (dna.scene == Scene.Dunes) 1.3f else 1.09f)
         s.setFloatUniform("uLight", weather.light)
         s.setFloatUniform("uMist", weather.mist)
         s.setFloatUniform("uSat", weather.saturation)

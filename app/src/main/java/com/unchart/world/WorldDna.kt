@@ -38,9 +38,13 @@ val PALETTES = listOf(
 data class Ridge(val base: Float, val amplitude: Float, val frequency: Float, val offset: Float)
 
 /**
- * Everything that makes a world unique, read straight from the 32 bytes of the seed.
- * The market never changes the DNA; it only changes the weather on top of it.
+ * Compositions of the same world. Each keeps the signature's palette, ridge shapes, sun and noise: a scene changes
+ * how the land is laid out, never whose world it is. The signature picks the first one.
  */
+enum class Scene(val title: String) {
+    Valley("Valley"), Coast("Coast"), Dunes("Dunes")
+}
+
 data class WorldDna(
     val seed: ByteArray,
     val palette: Palette,
@@ -51,7 +55,14 @@ data class WorldDna(
     val clouds: Float,
     val noiseX: Float,
     val noiseY: Float,
+    val scene: Scene = Scene.Valley,
 ) {
+    /** The same world laid out as another scene. Palette, shapes and sun stay the signature's. */
+    fun styled(style: Scene): WorldDna = if (scene == style) this else copy(scene = style, water = waterFor(style, seed))
+
+    /** The first scene of this world, chosen by its signature. */
+    val ownScene: Scene get() = sceneOf(seed)
+
     val seedHex: String get() = seed.joinToString("") { "%02x".format(it) }
 
     companion object {
@@ -97,22 +108,33 @@ data class WorldDna(
                 Ridge(range(10, 0.34f, 0.40f), range(11, 0.03f, 0.06f), range(12, 2.2f, 4.5f), range(13, 0f, 97f)),
                 Ridge(range(14, 0.24f, 0.30f), range(15, 0.025f, 0.05f), range(16, 2f, 4f), range(17, 0f, 97f)),
             )
+            val scene = sceneOf(seed)
             return WorldDna(
                 seed = seed,
                 palette = PALETTES[(seed[0].toInt() and 0xFF) % PALETTES.size],
                 layerCount = 3 + (seed[1].toInt() and 0x01),
                 ridges = ridges,
                 sunX = range(18, 0.22f, 0.78f),
-                water = u(19) < 0.35f,
+                water = waterFor(scene, seed),
                 clouds = range(22, 0.3f, 1f),
                 noiseX = range(20, 0f, 50f),
                 noiseY = range(21, 0f, 50f),
+                scene = scene,
             )
+        }
+
+        private fun sceneOf(seed: ByteArray) = Scene.entries[(seed[25].toInt() and 0xFF) % Scene.entries.size]
+
+        /** A valley has a lake one time in three; a coast always has the sea; dunes never have water. */
+        private fun waterFor(scene: Scene, seed: ByteArray) = when (scene) {
+            Scene.Valley -> (seed[19].toInt() and 0xFF) < 90
+            Scene.Coast -> true
+            Scene.Dunes -> false
         }
 
         fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
     }
 
-    override fun equals(other: Any?) = other is WorldDna && seed.contentEquals(other.seed)
-    override fun hashCode() = seed.contentHashCode()
+    override fun equals(other: Any?) = other is WorldDna && scene == other.scene && seed.contentEquals(other.seed)
+    override fun hashCode() = seed.contentHashCode() * 31 + scene.ordinal
 }

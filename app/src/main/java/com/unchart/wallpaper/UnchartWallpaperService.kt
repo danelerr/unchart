@@ -1,7 +1,18 @@
 package com.unchart.wallpaper
 
+import android.animation.ValueAnimator
 import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Paint
+import android.graphics.Picture
+import android.graphics.Shader
+import android.os.Build
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
@@ -11,24 +22,28 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
 import com.unchart.widget.Widgets
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import com.unchart.world.Develop
 import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 import com.unchart.world.WorldPainter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
- * The live wallpaper. It draws with AGSL on a hardware canvas (the way Google's own Pixel
- * wallpapers do) and follows the battery plan in ANDROID-WALLPAPER-BATERIA.md:
- * - draw only while visible (onVisibilityChanged);
- * - on each unlock, play a short transition from the weather last seen to the current one, then stop;
- * - in Battery Saver or when the phone runs hot, draw one still frame instead of animating.
+ * The live wallpaper. It follows the battery plan in ANDROID-WALLPAPER-BATERIA.md:
+ * - The watercolor is painted once into a GPU image (a hardware Bitmap rendered from a Picture), and painted again
+ *   only when the world, the weather or the week changes.
+ * - The next time the screen is looked at, the first time it is shown, or when the market moved, the color comes back from the
+ *   sun for 1.3 to 2.3 seconds (see [Develop]): a cheap shader over that image. Then it stops drawing.
+ * - Otherwise, and always in Battery Saver, with animations off or when the phone runs hot, it shows the still image.
  *
- * Docs: https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine
+ * Docs: https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine ·
+ * https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)
  */
 class UnchartWallpaperService : WallpaperService() {
 
@@ -37,7 +52,9 @@ class UnchartWallpaperService : WallpaperService() {
     private inner class WorldEngine : Engine() {
         private val store = SeedStore(this@UnchartWallpaperService)
         private val painter = WorldPainter()
-        private val paint = Paint().apply { shader = painter.shader }
+        private val paintPaint = Paint().apply { shader = painter.shader }
+        private val develop = Develop()
+        private val developPaint = Paint().apply { shader = develop.shader }
         private val signaturePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = androidx.core.content.res.ResourcesCompat.getFont(this@UnchartWallpaperService, com.unchart.R.font.fraunces)
             textAlign = Paint.Align.RIGHT
@@ -49,79 +66,124 @@ class UnchartWallpaperService : WallpaperService() {
 
         private var visible = false
         private var dna: WorldDna = WorldDna.demo(0)
-        private var from: Weather = Weather.Clear
         private var to: Weather = Weather.Clear
         private var target: Mood = Mood.Clear
+        private var warmth = 0f
+        private var horizon: FloatArray? = null
+        private var refresh: Job? = null
+        private var lastWeather: Weather? = null
+
+        // The finished painting and what it was painted from.
+        private var painting: Bitmap? = null
+        private var paintingShader: Shader? = null
+        private var paintingKey: List<Any?>? = null
+
+        // The next time the wallpaper is seen, the color comes back: on creation and after the screen turned off.
+        private var developNext = true
         private var startNanos = 0L
+        private var seconds = 1.7f
+
+        private val screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                developNext = true
+            }
+        }
 
         private val frame = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (!visible) return
-                val elapsed = (frameTimeNanos - startNanos) / 1_000_000_000f
-                val t = (elapsed / TRANSITION_SECONDS).coerceIn(0f, 1f)
-                draw(Weather.lerp(from, to, ease(t)), elapsed)
-                if (t < 1f) {
-                    choreographer.postFrameCallback(this)
-                } else {
-                    store.lastSeen = target
-                }
+                if (startNanos == 0L) startNanos = frameTimeNanos
+                val t = ((frameTimeNanos - startNanos) / 1_000_000_000f / seconds).coerceIn(0f, 1f)
+                draw(t * t * (3f - 2f * t))
+                if (t < 1f) choreographer.postFrameCallback(this) else rememberWeather()
             }
         }
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             setOffsetNotificationsEnabled(false)
-            // Note: wallpapers can't use SurfaceHolder.setFixedSize ("only support sizing from layout").
-            // If full resolution costs too much, the next step is HardwareBufferRenderer (API 34).
+            // Armed when the screen turns off, so it is ready before the wallpaper is seen again (screen-on arrives
+            // after the wallpaper is already visible). A system broadcast, received only by runtime receivers:
+            // https://developer.android.com/reference/android/content/Intent#ACTION_SCREEN_OFF
+            registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         }
 
         override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
-            super.onSurfaceRedrawNeeded(holder)
-            if (!visible) draw(to, 0f)
+            if (visible && startNanos == 0L) draw(1f)
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             this.visible = visible
             choreographer.removeFrameCallback(frame)
-            if (!visible) return
-
+            if (!visible) {
+                refresh?.cancel()
+                return
+            }
             val saved = store.load()
+            val previous = dna
             dna = saved?.dna ?: WorldDna.demo(0)
             seeker = store.seeker.takeIf { saved?.demoIndex == null }
             val coin = store.coin
-            target = coin?.let(MarketWeather::mood) ?: store.mood
-            from = Weather.of(store.lastSeen ?: target)
-            to = coin?.let(MarketWeather::weather) ?: Weather.of(target)
-            if (store.lastSeen != target) notifyColorsChanged()
-            refreshMarketIfStale(coin)
-
-            if (shouldStayStill()) {
-                draw(to, 0f)
-                store.lastSeen = target
-            } else {
-                // Same weather as last time: still breathe a little so the world feels alive.
-                if (from == to) from = to.copy(mist = (to.mist + 0.25f).coerceAtMost(1f), light = to.light * 0.94f)
-                startNanos = System.nanoTime()
-                choreographer.postFrameCallback(frame)
+            if (previous.palette != dna.palette) notifyColorsChanged()
+            paintReading(coin)
+            val ttl = if (shouldStayStill()) 30 * 60_000L else REFRESH_MS
+            if (coin != null && System.currentTimeMillis() - coin.fetchedAt in 0 until ttl) return
+            if (refresh?.isActive == true) return
+            refresh = scope.launch {
+                val fresh = MarketClient.current(store, ttl) ?: return@launch
+                if (!visible || !store.accept(fresh)) return@launch
+                paintReading(fresh)
+                Widgets.refresh(this@UnchartWallpaperService)
             }
+        }
+
+        private fun paintReading(coin: Coin?) {
+            choreographer.removeFrameCallback(frame)
+            target = coin?.let(MarketWeather::mood) ?: store.mood
+            horizon = coin?.horizon
+            to = coin?.let(MarketWeather::weather) ?: Weather.of(target)
+            warmth = coin?.let(MarketWeather::score) ?: 0f
+            val changed = lastWeather != null && lastWeather != to
+            if ((developNext || changed || lastWeather == null) && !shouldStayStill()) {
+                developNext = false
+                seconds = Develop.seconds(target)
+                startNanos = 0L
+                choreographer.postFrameCallback(frame)
+            } else {
+                startNanos = 0L
+                draw(1f)
+                rememberWeather()
+            }
+        }
+
+        private fun rememberWeather() {
+            startNanos = 0L
+            lastWeather = to
+            if (!isPreview && store.lastSeen != target) store.lastSeen = target
+        }
+
+        /** The finished painting for this surface, painted again only when something in it changed. */
+        private fun painting(width: Int, height: Int): Shader {
+            val genesis = seeker?.isGenesis == true
+            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, width, height)
+            paintingShader?.takeIf { key == paintingKey }?.let { return it }
+            painter.update(dna, to, width.toFloat(), height.toFloat(), 0f, genesis = genesis, horizon = horizon)
+            val picture = Picture()
+            picture.beginRecording(width, height).drawPaint(paintPaint)
+            picture.endRecording()
+            // The previous image is left to the garbage collector: a frame still in flight may be reading it.
+            val bitmap = Bitmap.createBitmap(picture, width, height, Bitmap.Config.HARDWARE)
+            painting = bitmap
+            paintingKey = key
+            return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { paintingShader = it }
         }
 
         override fun onDestroy() {
             choreographer.removeFrameCallback(frame)
             scope.cancel()
+            unregisterReceiver(screenOff)
+            painting?.recycle()
             super.onDestroy()
-        }
-
-        /** Fetch on becoming visible, at most every few minutes (plan: section 5 of the battery notes). */
-        private fun refreshMarketIfStale(coin: Coin?) {
-            if (coin != null && System.currentTimeMillis() - coin.fetchedAt < REFRESH_MS) return
-            scope.launch {
-                val fresh = runCatching { MarketClient.fetch(listOf(store.coinId)).firstOrNull() }.getOrNull() ?: return@launch
-                store.coin = fresh
-                store.mood = MarketWeather.mood(fresh)
-                Widgets.refresh(this@UnchartWallpaperService)
-                if (visible) onVisibilityChanged(true)
-            }
         }
 
         override fun onComputeColors(): WallpaperColors {
@@ -133,17 +195,25 @@ class UnchartWallpaperService : WallpaperService() {
             )
         }
 
-        private fun draw(weather: Weather, timeSeconds: Float) {
+        /** Draws the painting with the color [progress] of the way back (1 = the finished painting). */
+        private fun draw(progress: Float) {
             val holder = surfaceHolder
+            if (!visible || !holder.surface.isValid) return
+            val size = holder.surfaceFrame
+            if (size.width() <= 0 || size.height() <= 0) return
+            val image = painting(size.width(), size.height())
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return
             try {
-                painter.update(dna, weather, canvas.width.toFloat(), canvas.height.toFloat(), timeSeconds, genesis = seeker?.isGenesis == true, horizon = store.coin?.horizon)
-                canvas.drawPaint(paint)
+                val w = canvas.width.toFloat()
+                val h = canvas.height.toFloat()
+                develop.update(image, w, h, Develop.sunPixels(dna, to, w, h), progress, warmth)
+                canvas.drawPaint(developPaint)
                 // The painter's signature: the wallet's .skr name, low on the right like on a canvas.
-                seeker?.domain?.let { name ->
-                    signaturePaint.textSize = canvas.height * 0.0135f
+                // Only on a surface known to be the home screen, never on the lock screen.
+                if (Build.VERSION.SDK_INT >= 34 && wallpaperFlags == WallpaperManager.FLAG_SYSTEM) seeker?.domain?.let { name ->
+                    signaturePaint.textSize = h * 0.0135f
                     signaturePaint.color = if (dna.palette.night) 0xCCF2ECE1.toInt() else 0xCC2B2630.toInt()
-                    canvas.drawText(name, canvas.width * 0.92f, canvas.height * 0.585f, signaturePaint)
+                    canvas.drawText(name, w * 0.92f, h * 0.585f, signaturePaint)
                 }
             } finally {
                 holder.unlockCanvasAndPost(canvas)
@@ -152,14 +222,11 @@ class UnchartWallpaperService : WallpaperService() {
 
         private fun shouldStayStill(): Boolean {
             val power = getSystemService(PowerManager::class.java)
-            return power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+            return !ValueAnimator.areAnimatorsEnabled() || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
         }
-
-        private fun ease(t: Float) = t * t * (3f - 2f * t)
     }
 
     private companion object {
-        const val TRANSITION_SECONDS = 2.6f
         const val REFRESH_MS = 5 * 60_000L
     }
 }
