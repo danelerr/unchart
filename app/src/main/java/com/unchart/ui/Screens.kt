@@ -5,11 +5,14 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,11 +35,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
@@ -136,9 +144,16 @@ fun WorldScreen(
     val dark = dna.palette.night
     val fg = if (dark) Paper else Ink
 
+    // While the glass in the token sheet passes over a token, the world already shows that token's weather and week.
+    var hovered by remember { mutableStateOf<Coin?>(null) }
+    LaunchedEffect(state.choosingToken) { if (!state.choosingToken) hovered = null }
+    val shownCoin = hovered ?: state.coin
+
     val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
-    val target = state.preview?.let(Weather::of) ?: state.coin?.let(MarketWeather::weather) ?: Weather.Clear
+    val target = state.preview?.let(Weather::of) ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
     val shown = animateWeather(target)
+    val horizon = animateHorizon(shownCoin?.horizon)
+    val panelBackdrop = rememberLayerBackdrop()
 
     // The reveal: your signature paints the world, first as squares of data, then washed into watercolor.
     val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
@@ -149,7 +164,7 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = state.coin?.horizon)
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon)
         }
         Column(
             Modifier
@@ -183,11 +198,12 @@ fun WorldScreen(
                     style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.8f)),
                 )
             }
-            if (state.storyStep == null && reveal.value >= 1f) {
+            Presence(if (state.storyStep == null && reveal.value >= 1f) Unit else null) { _, progress ->
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .glass(backdrop, radius = 30.dp, dark = dark)
+                        .glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
+                        .swallowTaps()
                         .padding(horizontal = 22.dp, vertical = 20.dp),
                 ) {
                     Text(skyName(liveMood), style = TextStyle(fontFamily = Serif, fontSize = 34.sp, color = fg))
@@ -209,17 +225,20 @@ fun WorldScreen(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Choose the token", onClick = onOpenTokens),
+                        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Following", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.75f)))
                         Spacer(Modifier.weight(1f))
-                        CoinIcon(state.coin?.image, 20.dp)
-                        Text("  ${state.coin?.symbol ?: "SOL"}  ›", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
+                        LiquidButton(onClick = onOpenTokens, backdrop = panelBackdrop, dark = dark, height = 44.dp, tint = 0.22f, onClickLabel = "Choose the token") {
+                            CoinIcon(state.coin?.image, 20.dp)
+                            Text(state.coin?.symbol ?: "SOL", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
+                            Text("›", style = TextStyle(fontFamily = Sans, fontSize = 17.sp, color = fg.copy(alpha = 0.7f)))
+                        }
                     }
                     GlassButton(
                         text = "Set as wallpaper",
-                        backdrop = backdrop,
+                        backdrop = panelBackdrop,
                         onClick = onSetWallpaper,
                         modifier = Modifier.padding(top = 4.dp),
                         height = 54.dp,
@@ -249,14 +268,14 @@ fun WorldScreen(
         state.storyStep?.let { step ->
             StoryOverlay(step, state, liveMood, fg, backdrop, dark, onStoryNext, onStorySkip, onSetWallpaper)
         }
-        if (state.choosingToken) {
-            TokenSheet(state, backdrop, dark, fg, onChooseToken, onCloseTokens)
+        Presence(if (state.choosingToken) Unit else null) { _, progress ->
+            TokenSheet(state, backdrop, dark, fg, progress, onHover = { hovered = it }, onChoose = onChooseToken, onClose = onCloseTokens)
         }
-        if (state.askingFreeze) {
-            FreezeSheet(state, backdrop, dark, fg, onFreeze, onCancelFreeze)
+        Presence(if (state.askingFreeze) Unit else null) { _, progress ->
+            FreezeSheet(state, backdrop, dark, fg, progress, onFreeze, onCancelFreeze)
         }
-        state.frozen?.let { frozen ->
-            FrozenCard(frozen, state.seeker?.domain, backdrop, dark, fg, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)
+        Presence(state.frozen) { frozen, progress ->
+            FrozenCard(frozen, state.seeker?.domain, backdrop, dark, fg, progress, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)
         }
     }
 }
@@ -345,29 +364,61 @@ private fun StoryOverlay(
     }
 }
 
-/** Explains freezing before the wallet opens: what it keeps, where, and that it costs nothing. */
+/**
+ * A glass sheet over the world: a light veil behind it, the glass rising with a spring, and its own glass exported
+ * so the buttons inside refract the sheet (glass on glass).
+ */
 @Composable
-private fun FreezeSheet(
-    state: UiState,
-    backdrop: com.kyant.backdrop.Backdrop,
+private fun GlassSheet(
+    backdrop: Backdrop,
     dark: Boolean,
-    fg: androidx.compose.ui.graphics.Color,
-    onFreeze: () -> Unit,
-    onCancel: () -> Unit,
+    progress: () -> Float,
+    closeLabel: String,
+    onClose: () -> Unit,
+    horizontalPadding: Dp = 22.dp,
+    content: @Composable ColumnScope.(sheetBackdrop: Backdrop) -> Unit,
 ) {
+    val sheetBackdrop = rememberLayerBackdrop()
     Box(
         Modifier
             .fillMaxSize()
-            .clickable(onClickLabel = "Not now", onClick = onCancel)
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f)),
+            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
+            .background(Color.Black.copy(alpha = 0.14f))
+            .clickable(interactionSource = null, indication = null, onClickLabel = closeLabel, onClick = onClose),
     )
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .glass(backdrop, radius = 30.dp, tint = 0.3f, dark = dark)
-                .padding(horizontal = 22.dp, vertical = 22.dp),
+                .glassPanel(backdrop, dark, tint = 0.3f, exported = sheetBackdrop, layerBlock = sheetLayer(progress))
+                .swallowTaps()
+                .padding(horizontal = horizontalPadding, vertical = 22.dp),
         ) {
+            content(sheetBackdrop)
+        }
+    }
+}
+
+/** Taps on a glass surface stay on it, instead of reaching the veil behind and closing the sheet. */
+private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        waitForUpOrCancellation()?.consume()
+    }
+}
+
+/** Explains freezing before the wallet opens: what it keeps, where, and that it costs nothing. */
+@Composable
+private fun FreezeSheet(
+    state: UiState,
+    backdrop: Backdrop,
+    dark: Boolean,
+    fg: Color,
+    progress: () -> Float,
+    onFreeze: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    GlassSheet(backdrop, dark, progress, closeLabel = "Not now", onClose = onCancel) { sheetBackdrop ->
             Text("Freeze this moment", style = TextStyle(fontFamily = Serif, fontSize = 30.sp, color = fg))
             Text(
                 "Keeps today's sky on Solana for good: ${state.coin?.let(::todayLine)?.removeSuffix(".") ?: "the market"}, " +
@@ -380,9 +431,8 @@ private fun FreezeSheet(
                 modifier = Modifier.padding(top = 10.dp),
                 style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg.copy(alpha = 0.78f)),
             )
-            GlassButton(text = "Freeze it", backdrop = backdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
+            GlassButton(text = "Freeze it", backdrop = sheetBackdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Not now", fg, onCancel) }
-        }
     }
 }
 
@@ -391,25 +441,14 @@ private fun FreezeSheet(
 private fun FrozenCard(
     frozen: com.unchart.chain.Frozen,
     domain: String?,
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: Backdrop,
     dark: Boolean,
-    fg: androidx.compose.ui.graphics.Color,
+    fg: Color,
+    progress: () -> Float,
     onOpenUrl: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clickable(onClickLabel = "Back to your world", onClick = onClose)
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f)),
-    )
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glass(backdrop, radius = 30.dp, tint = 0.3f, dark = dark)
-                .padding(horizontal = 22.dp, vertical = 22.dp),
-        ) {
+    GlassSheet(backdrop, dark, progress, closeLabel = "Back to your world", onClose = onClose) { sheetBackdrop ->
             Text("Frozen.", style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 46.sp, color = fg))
             Text(
                 if (domain != null) "This moment is now on Solana, signed by $domain." else "This moment is now on Solana, proven by your signature.",
@@ -428,19 +467,13 @@ private fun FrozenCard(
             )
             GlassButton(
                 text = "View on Solana Explorer",
-                backdrop = backdrop,
+                backdrop = sheetBackdrop,
                 onClick = onOpenUrl,
                 modifier = Modifier.padding(top = 16.dp),
                 height = 54.dp,
                 dark = dark,
             )
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Back to your world", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.85f)))
-            }
-        }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Back to your world", fg, onClose) }
     }
 }
 
@@ -448,70 +481,62 @@ private fun FrozenCard(
 @Composable
 private fun TokenSheet(
     state: UiState,
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: Backdrop,
     dark: Boolean,
-    fg: androidx.compose.ui.graphics.Color,
+    fg: Color,
+    progress: () -> Float,
+    onHover: (Coin?) -> Unit,
     onChoose: (Coin) -> Unit,
     onClose: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clickable(onClickLabel = "Close", onClick = onClose)
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f)),
-    )
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glass(backdrop, radius = 30.dp, tint = 0.3f, dark = dark)
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-        ) {
+    GlassSheet(backdrop, dark, progress, closeLabel = "Close", onClose = onClose, horizontalPadding = 10.dp) { sheetBackdrop ->
+        Column(Modifier.padding(horizontal = 14.dp)) {
             Text("Whose weather?", style = TextStyle(fontFamily = Serif, fontSize = 28.sp, color = fg))
             Text(
-                "Pick the token whose market paints your world. Its day sets the weather; its week draws the far mountains.",
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                style = TextStyle(fontFamily = Sans, fontSize = 14.sp, color = fg.copy(alpha = 0.8f)),
+                "Slide the glass over a token and your world takes its weather. Its day sets the sky; its week draws the far mountains.",
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, color = fg.copy(alpha = 0.8f)),
             )
             if (state.tokens.isEmpty()) {
                 Text("Reading the market…", modifier = Modifier.padding(vertical = 16.dp), style = TextStyle(fontFamily = Mono, fontSize = 13.sp, color = fg))
             }
-            state.tokens.forEach { coin ->
-                val selected = coin.id == state.coin?.id
-                val name = TOKENS.find { it.id == coin.id }?.name ?: coin.symbol
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .clickable(role = Role.RadioButton, onClick = { onChoose(coin) }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CoinIcon(coin.image, 24.dp)
-                    Text(
-                        coin.symbol,
-                        modifier = Modifier.padding(start = 12.dp).width(64.dp),
-                        style = TextStyle(fontFamily = Mono, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = fg),
-                    )
-                    Text(name, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.75f)))
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(MarketWeather.change(coin), style = TextStyle(fontFamily = Mono, fontSize = 14.sp, color = fg))
-                        Text("7d ${MarketWeather.change7d(coin)}", style = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = fg.copy(alpha = 0.7f)))
-                    }
-                    Text(
-                        MarketWeather.mood(coin).label,
-                        modifier = Modifier.padding(start = 10.dp).width(48.dp),
-                        style = TextStyle(fontFamily = Sans, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = fg.copy(alpha = 0.8f)),
-                    )
-                }
-            }
-            Text(
-                "Market data by CoinGecko",
-                modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally),
-                style = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = fg.copy(alpha = 0.7f)),
-            )
         }
+        LiquidTokenList(
+            tokens = state.tokens,
+            selectedId = state.coin?.id,
+            sheetBackdrop = sheetBackdrop,
+            dark = dark,
+            fg = fg,
+            onHover = onHover,
+            onChoose = onChoose,
+        )
+        Text(
+            "Market data by CoinGecko",
+            modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally),
+            style = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = fg.copy(alpha = 0.7f)),
+        )
     }
+}
+
+/** The far ridge flows from one token's week to another's instead of jumping. */
+@Composable
+private fun animateHorizon(target: FloatArray?): FloatArray? {
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(target?.contentHashCode()) {
+        if (target.contentEquals(to)) return@LaunchedEffect
+        from = lerpHorizon(from, to, progress.value)
+        to = target
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+    }
+    return lerpHorizon(from, to, progress.value)
+}
+
+private fun lerpHorizon(a: FloatArray?, b: FloatArray?, t: Float): FloatArray? {
+    if (a == null || b == null || a.size != b.size || t >= 1f) return b
+    return FloatArray(b.size) { i -> a[i] + (b[i] - a[i]) * t }
 }
 
 /** Moves smoothly from whatever weather is on screen to a new target. */

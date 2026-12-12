@@ -169,8 +169,16 @@ and the way Google's own Pixel wallpapers work:
 
 ## Design
 
-Liquid glass panels over the watercolor, with [Backdrop](https://kyant.gitbook.io/backdrop) (refraction, blur and
-vibrancy over the live world). Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
+Liquid glass over the watercolor, with [Backdrop](https://kyant.gitbook.io/backdrop): refraction, blur, a rim of
+light and a soft shadow, on continuous-curvature shapes. The glass answers the finger: buttons swell, lean toward
+the drag and carry a light under the touch; sheets rise with a spring; in the token picker a drop of glass slides
+between tokens, stretching with its speed, and the world behind already takes that token's weather and week. Panels
+export their own glass, so the buttons inside refract the panel and not the raw painting. The interactive pieces
+are adapted from Kyant0's [catalog](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0, license in
+[`licenses/`](licenses/AndroidLiquidGlass-LICENSE.txt)).
+
+The painting itself is drawn only when something changes (the weather, the reveal, the token) and kept in an
+offscreen layer, so the glass refracts a stored image instead of recomputing the watercolor every frame. Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
 symbol of the brand: the last point of a chart that became a sun over a watercolor brushstroke.
 
 ## Build and run
@@ -223,5 +231,5 @@ upgradeable loader by script.
 
 ## Credits
 
-Solana Mobile's Seeker Connect, Mobile Wallet Adapter and web3-solana · CoinGecko API · Backdrop by Kyant0 ·
+Solana Mobile's Seeker Connect, Mobile Wallet Adapter and web3-solana · CoinGecko API · Backdrop, its shapes and its catalog components by Kyant0 ·
 value noise hash "Hash without Sine" by Dave Hoskins · domain warping after Inigo Quilez · fonts from Google Fonts.
