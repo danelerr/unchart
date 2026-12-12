@@ -45,7 +45,7 @@
       tint: s < 0 ? lerp(0.35, 0.0, -s) : lerp(0.35, 0.85, s),
       rain: clamp((-s - 0.55) * 2.2),
       color: color,
-      mood: s <= -0.3 ? "Mist" : s >= 0.3 ? "Bloom" : "Clear",
+      mood: s <= -0.3 ? "Foggy" : s >= 0.3 ? "Sunny" : "Clear",
     };
   }
 
@@ -170,7 +170,7 @@
 
   // ---- Headline: tabs and a typewriter. -------------------------------------------------------------------
   var LINES = [
-    ["Know the market without a chart.", "A live wallpaper for Solana phones. Your wallet's signature paints a world no one else has; the market sets its weather. Mist when your token falls, bloom when it recovers."],
+    ["Know the market without a chart.", "A live wallpaper for Solana phones. Your wallet's signature paints a world no one else has; the market sets its weather. Fog when your token falls, sun when it rises."],
     ["Your signature paints the world.", "Sign one message. Its Ed25519 signature is the seed of a landscape no one else has, the same on every phone you own."],
     ["Freeze a moment. Proven on chain.", "Unchart's own Solana program checks your signature with the native Ed25519 verifier and keeps every moment you freeze. Unchart pays the fees."],
     ["A wallpaper that reads the market.", "A live wallpaper and two widgets. Every unlock shows what changed since you last looked; then it rests."],
