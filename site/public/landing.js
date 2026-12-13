@@ -19,7 +19,76 @@
   var wordSun = document.getElementById("word-sun");
 
   var state = { token: null, coins: {}, suns: {} };
-  var images = {}, greys = {}, frame = 0;
+  var images = {}, greys = {}, pixels = {}, frame = 0;
+  // What the phone shows now, and the cursor's lens over it.
+  var scene = null, animating = false, lens = { on: false, x: 0, y: 0 }, pending = 0;
+  var sealNote = document.getElementById("seal-note");
+
+  function smooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+  // The painting's colors, read once per weather, for the lens.
+  function colors(key, img) {
+    if (pixels[key]) return pixels[key];
+    var c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    var g = c.getContext("2d");
+    g.drawImage(img, 0, 0, W, H);
+    return (pixels[key] = g.getImageData(0, 0, W, H).data);
+  }
+
+  // Under the watercolor, the data: around the cursor the painting turns back into squares, bigger where it is
+  // darker, the same "pixels to pigment" the app plays when a signature paints a world.
+  function drawLens() {
+    if (!lens.on || !scene) return;
+    var data = colors(scene.key, scene.img), R = 210, cell = 28;
+    var paper = ctx.createRadialGradient(lens.x, lens.y, R * 0.5, lens.x, lens.y, R);
+    paper.addColorStop(0, "rgba(242, 236, 225, 0.96)");
+    paper.addColorStop(1, "rgba(242, 236, 225, 0)");
+    ctx.fillStyle = paper;
+    ctx.beginPath(); ctx.arc(lens.x, lens.y, R, 0, Math.PI * 2); ctx.fill();
+    var x0 = Math.floor((lens.x - R) / cell) * cell, y0 = Math.floor((lens.y - R) / cell) * cell;
+    for (var y = y0; y < lens.y + R; y += cell) {
+      for (var x = x0; x < lens.x + R; x += cell) {
+        var cx = x + cell / 2, cy = y + cell / 2;
+        var d = Math.hypot(cx - lens.x, cy - lens.y) / R;
+        if (d >= 1) continue;
+        var px = Math.max(0, Math.min(W - 1, cx | 0)), py = Math.max(0, Math.min(H - 1, cy | 0)), i = (py * W + px) * 4;
+        var r = data[i], g = data[i + 1], b = data[i + 2];
+        var dark = 1 - (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        var near = 1 - smooth(0.45, 1, d);
+        var side = cell * (0.22 + 0.7 * dark) * (0.3 + 0.7 * near) + cell * 0.1 * near;
+        ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+        ctx.fillRect(cx - side / 2, cy - side / 2, side, side);
+      }
+    }
+  }
+
+  function redraw() {
+    pending = 0;
+    if (animating || !scene) return; // the animation draws the lens itself
+    ctx.drawImage(scene.img, 0, 0, W, H);
+    drawLens();
+  }
+
+  function requestRedraw() { if (!pending) pending = requestAnimationFrame(redraw); }
+
+  canvas.addEventListener("pointermove", function (e) {
+    var r = canvas.getBoundingClientRect();
+    lens.x = (e.clientX - r.left) * W / r.width;
+    lens.y = (e.clientY - r.top) * H / r.height;
+    lens.on = true;
+    requestRedraw();
+  });
+  canvas.addEventListener("pointerleave", function () { lens.on = false; requestRedraw(); });
+
+  // A thin line to the seal, so the red mark on the painting means something.
+  function placeSealNote() {
+    if (!sealNote) return;
+    // The note's line (26px) ends at the seal's left edge; the seal is 8.8% of the width, centered at 85.5%.
+    sealNote.style.left = (canvas.offsetLeft + (0.855 - 0.046) * canvas.clientWidth - 28) + "px";
+    sealNote.style.top = (canvas.offsetTop + 0.535 * canvas.clientHeight) + "px";
+  }
+  window.addEventListener("resize", placeSealNote);
 
   function moodOf(change) { return change >= 1 ? "Bloom" : change <= -1 ? "Mist" : "Clear"; }
   function pct(x) { return (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%"; }
@@ -81,8 +150,10 @@
 
     load(mood).then(function (img) {
       cancelAnimationFrame(frame);
+      scene = { img: img, key: key };
       var sun = state.suns[key] || [W / 2, H / 3];
-      if (reduce || !animate) { ctx.drawImage(img, 0, 0, W, H); return; }
+      if (reduce || !animate) { animating = false; redraw(); placeSealNote(); if (sealNote) sealNote.classList.add("shown"); return; }
+      animating = true;
       var g = grey(key, img);
       var phases = [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28];
       var start = performance.now();
@@ -104,7 +175,15 @@
         ctx.strokeStyle = rim + ((1 - e) * (0.35 + 0.3 * Math.abs(warm))).toFixed(3) + ")";
         ctx.stroke(path);
         ctx.restore();
-        if (t < 1) frame = requestAnimationFrame(step); else ctx.drawImage(img, 0, 0, W, H);
+        drawLens();
+        if (t < 1) {
+          frame = requestAnimationFrame(step);
+        } else {
+          animating = false;
+          redraw();
+          placeSealNote();
+          if (sealNote) sealNote.classList.add("shown");
+        }
       })(start);
     });
     // Warm the cache for the other weathers.
@@ -146,6 +225,6 @@
     .catch(function () {});
   // Never an empty phone: a calm day right away, then the live weather comes back from the sun.
   var shown = false;
-  load("Clear").then(function (img) { if (!shown) ctx.drawImage(img, 0, 0, W, H); });
+  load("Clear").then(function (img) { if (!shown) { scene = { img: img, key: "Clear" }; redraw(); } });
   Promise.all([suns, market]).then(function () { shown = true; show(true); });
 })();
