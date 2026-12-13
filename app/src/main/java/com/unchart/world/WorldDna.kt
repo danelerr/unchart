@@ -70,7 +70,29 @@ val PALETTES = listOf(
         listOf(0xFFBBB6B0.toInt(), 0xFF8F8A84.toInt(), 0xFF615D59.toInt(), 0xFF353230.toInt())),
     Palette("Autumn", 0xFFF2DEC2.toInt(), 0xFFFAEFE0.toInt(),
         listOf(0xFFDBA65E.toInt(), 0xFFB9703F.toInt(), 0xFF7F4731.toInt(), 0xFF4A2F26.toInt())),
+    Palette("Sea glass", 0xFFD6ECE6.toInt(), 0xFFF4F1E4.toInt(),
+        listOf(0xFFA9D3C8.toInt(), 0xFF6FB0A3.toInt(), 0xFF3E7F75.toInt(), 0xFF1F4C47.toInt())),
+    Palette("Terracotta", 0xFFF6D9C4.toInt(), 0xFFFBEBDC.toInt(),
+        listOf(0xFFE3A47F.toInt(), 0xFFC8714B.toInt(), 0xFF934733.toInt(), 0xFF5A2C22.toInt())),
+    Palette("Indigo dusk", 0xFFC9CBEA.toInt(), 0xFFF3DCD3.toInt(),
+        listOf(0xFF9EA2D2.toInt(), 0xFF6E70AE.toInt(), 0xFF45467F.toInt(), 0xFF262650.toInt())),
+    Palette("Saffron", 0xFFFBE3A8.toInt(), 0xFFFFF3D6.toInt(),
+        listOf(0xFFF2C063.toInt(), 0xFFD9913A.toInt(), 0xFFA6602A.toInt(), 0xFF63391F.toInt())),
+    Palette("Moss", 0xFFE3E6CC.toInt(), 0xFFF5F2E2.toInt(),
+        listOf(0xFFB9C08F.toInt(), 0xFF8C9763.toInt(), 0xFF5E6A3F.toInt(), 0xFF353F25.toInt())),
+    Palette("Lilac haze", 0xFFE8DDF3.toInt(), 0xFFF8EDEA.toInt(),
+        listOf(0xFFCBB8E0.toInt(), 0xFFA88FC6.toInt(), 0xFF7B6399.toInt(), 0xFF4B3B62.toInt())),
+    Palette("Slate and coral", 0xFFF5C6B4.toInt(), 0xFFFBE6DA.toInt(),
+        listOf(0xFFA9B4C2.toInt(), 0xFF7D8B9E.toInt(), 0xFF546277.toInt(), 0xFF313A4B.toInt())),
+    Palette("Midnight teal", 0xFF10283A.toInt(), 0xFF3E6E7A.toInt(),
+        listOf(0xFF2F5866.toInt(), 0xFF20414D.toInt(), 0xFF142C35.toInt(), 0xFF0A1A20.toInt()), night = true),
 )
+
+/**
+ * How this wallet's painter holds the brush: how grainy the pigment is, how dark the dried edges get, how many
+ * blooms the washes leave, and how wet the far washes were. Each from 0 to 1.
+ */
+data class Hand(val grain: Float, val edge: Float, val blooms: Float, val wet: Float)
 
 /** One ridge line: where it sits, how tall it gets, how often it waves, and its noise offset. */
 data class Ridge(val base: Float, val amplitude: Float, val frequency: Float, val offset: Float)
@@ -93,6 +115,18 @@ data class WorldDna(
     val land: Land = Land.Valley,
     /** How far the signature turned the palette around the color wheel. */
     val tint: Float = 0f,
+    /** The painter's hand: texture of the pigment, edges, blooms and wetness. */
+    val hand: Hand = Hand(0.5f, 0.5f, 0.5f, 0.5f),
+    /** How sharp each ridge is, far to near: 0 rolling hills, 1 jagged peaks. */
+    val sharpness: List<Float> = listOf(1f, 0.6f, 0.2f, 0f),
+    /** The sun's size, as a factor. */
+    val sunScale: Float = 1f,
+    /** Clouds as soft puffs (false) or long streaks (true). */
+    val streaks: Boolean = false,
+    /** Rocks standing in the sea, on a coast: 0 to 3. */
+    val stacks: Int = 0,
+    /** How many firs grow in a valley: 0 none, 1 a forest. */
+    val trees: Float = 0f,
 ) {
     /**
      * The wallet's seal: 8 by 8 squares, mirrored left to right like a stamp, read from 32 bits of the seed. It is
@@ -144,14 +178,20 @@ data class WorldDna(
             fun u(i: Int) = (seed[i].toInt() and 0xFF) / 255f
             fun range(i: Int, lo: Float, hi: Float) = lo + (hi - lo) * u(i)
 
+            // More of the signature, for the composition and the painter's hand: the seed's own hash.
+            val more = sha256(seed + "unchart-hand".encodeToByteArray())
+            fun m(i: Int) = (more[i].toInt() and 0xFF) / 255f
+            fun mr(i: Int, lo: Float, hi: Float) = lo + (hi - lo) * m(i)
+            // A low horizon gives a big sky; a high one, more land.
+            val horizon = mr(0, -0.06f, 0.06f)
             val ridges = listOf(
-                Ridge(range(2, 0.52f, 0.60f), range(3, 0.07f, 0.13f), range(4, 3f, 6f), range(5, 0f, 97f)),
-                Ridge(range(6, 0.43f, 0.50f), range(7, 0.05f, 0.09f), range(8, 2.5f, 5f), range(9, 0f, 97f)),
-                Ridge(range(10, 0.34f, 0.40f), range(11, 0.03f, 0.06f), range(12, 2.2f, 4.5f), range(13, 0f, 97f)),
-                Ridge(range(14, 0.24f, 0.30f), range(15, 0.025f, 0.05f), range(16, 2f, 4f), range(17, 0f, 97f)),
+                Ridge(range(2, 0.52f, 0.60f) + horizon, range(3, 0.07f, 0.13f), range(4, 3f, 6f), range(5, 0f, 97f)),
+                Ridge(range(6, 0.43f, 0.50f) + horizon, range(7, 0.05f, 0.09f), range(8, 2.5f, 5f), range(9, 0f, 97f)),
+                Ridge(range(10, 0.34f, 0.40f) + horizon * 0.7f, range(11, 0.03f, 0.06f), range(12, 2.2f, 4.5f), range(13, 0f, 97f)),
+                Ridge(range(14, 0.24f, 0.30f) + horizon * 0.4f, range(15, 0.025f, 0.05f), range(16, 2f, 4f), range(17, 0f, 97f)),
             )
             val land = landOf(seed)
-            val tint = range(26, -28f, 28f)
+            val tint = range(26, -30f, 30f)
             return WorldDna(
                 seed = seed,
                 palette = PALETTES[(seed[0].toInt() and 0xFF) % PALETTES.size].shifted(tint),
@@ -164,6 +204,12 @@ data class WorldDna(
                 noiseY = range(21, 0f, 50f),
                 land = land,
                 tint = tint,
+                hand = Hand(grain = m(1), edge = m(2), blooms = m(3), wet = m(4)),
+                sharpness = listOf(mr(5, 0.55f, 1f), mr(6, 0.25f, 0.85f), mr(7, 0f, 0.6f), mr(8, 0f, 0.35f)),
+                sunScale = mr(9, 0.8f, 1.35f),
+                streaks = m(10) > 0.5f,
+                stacks = (more[11].toInt() and 0xFF) % 4,
+                trees = m(12),
             )
         }
 

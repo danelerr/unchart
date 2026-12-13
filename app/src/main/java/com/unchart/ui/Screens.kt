@@ -166,6 +166,10 @@ fun WorldScreen(
     onChooseSearched: (com.unchart.market.SearchHit) -> Unit,
     onShowWorld: () -> Unit,
     onCloseWorld: () -> Unit,
+    onSwitchWallet: () -> Unit,
+    onWalletSettings: (String) -> Unit,
+    onContinueWallet: () -> Unit,
+    onCloseWalletHint: () -> Unit,
 ) {
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
@@ -258,7 +262,7 @@ fun WorldScreen(
                     ) {
                         SealMark(dna, 22.dp)
                         Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
-                            Text(state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" }.orEmpty(),
+                            Text((state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" }.orEmpty()) + "  ▾",
                                 style = TextStyle(fontFamily = Mono, fontSize = 12.sp, color = fg))
                             if (state.registered) Text("✓ on Solana", style = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = fg.copy(alpha = 0.85f)))
                         }
@@ -319,7 +323,8 @@ fun WorldScreen(
             WorldCard(state, dna, backdrop, sheetBackdrop, dark, fg, progress,
                 onRegister = { onCloseWorld(); onAskFreeze() },
                 onSetWallpaper = { onCloseWorld(); onSetWallpaper() },
-                onDisconnect = { onCloseWorld(); onSignOut() },
+                onSignOut = { onCloseWorld(); onSignOut() },
+                onSwitchWallet = { onCloseWorld(); onSwitchWallet() },
                 onClose = onCloseWorld)
         }
         Presence(if (showWidgets) Unit else null) { _, progress ->
@@ -345,6 +350,17 @@ fun WorldScreen(
         }
         Presence(state.frozen) { frozen, progress ->
             FrozenCard(frozen, state.seeker?.domain, backdrop, sheetBackdrop, dark, fg, progress, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)
+        }
+        Presence(state.walletHint) { (name, pkg), progress ->
+            GlassSheet(backdrop, dark, progress, "Cancel", onCloseWalletHint, sheetBackdrop = sheetBackdrop) { panel ->
+                Text("Your phone always opens $name", style = TextStyle(fontFamily = Serif, fontSize = 26.sp, lineHeight = 30.sp, color = fg))
+                Body("More than one wallet is installed, but Android is set to always open $name, so it never asks. To use another wallet, open $name's settings, tap \"Open by default\" (or \"Set as default\") and clear it. Then come back and tap Switch wallet: Android will ask which wallet to use.", fg)
+                GlassButton("Open $name settings", panel, { onCloseWalletHint(); onWalletSettings(pkg) }, Modifier.padding(top = 10.dp), dark = dark)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextAction("Continue with $name", fg) { onCloseWalletHint(); onContinueWallet() }
+                    TextAction("Cancel", fg, onClick = onCloseWalletHint)
+                }
+            }
         }
         // Last, above everything: the signature becoming the seal and the world.
         if (intro.value < 1f && state.signature != null) {
@@ -406,7 +422,8 @@ private fun WorldCard(
     progress: () -> Float,
     onRegister: () -> Unit,
     onSetWallpaper: () -> Unit,
-    onDisconnect: () -> Unit,
+    onSignOut: () -> Unit,
+    onSwitchWallet: () -> Unit,
     onClose: () -> Unit,
 ) {
     GlassSheet(backdrop, dark, progress, closeLabel = "Close", onClose = onClose, sheetBackdrop = sheetBackdrop) { panel ->
@@ -436,9 +453,11 @@ private fun WorldCard(
                 style = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = fg.copy(alpha = 0.75f)))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Set as wallpaper", fg, onClick = onSetWallpaper) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The wallet: switch to another one, or sign out. The world goes with the wallet, never with the phone.
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextAction("Switch wallet", fg, onClick = onSwitchWallet)
+            TextAction("Sign out", fg, onClick = onSignOut)
             TextAction("Close", fg, onClick = onClose)
-            TextAction("Disconnect", fg, onClick = onDisconnect)
         }
     }
 }

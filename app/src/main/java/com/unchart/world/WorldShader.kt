@@ -31,6 +31,11 @@ uniform float uSat;
 uniform float uRain;
 uniform float uWater;
 uniform float uLand;
+uniform float4 uSharp;
+uniform float4 uHand;
+uniform float uCloudStyle;
+uniform float uStacks;
+uniform float uTrees;
 uniform shader uSeal;
 uniform float uSealOn;
 uniform float2 uSealCenter;
@@ -101,7 +106,7 @@ float horizonRidge(float x01, float4 r) {
 float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, float k, float haze, float3 mistCol) {
     // Far washes were laid wet on wet: their edge bleeds softly into the sky. Near ones dried with a hard edge.
     float near = k / 3.0;
-    float soft = mix(0.018, 0.0035, near);
+    float soft = mix(0.018, 0.0035, near) * mix(0.6, 1.6, uHand.w);
     float bleed = (vnoise(float2(q.x * 38.0 + k * 7.0, q.y * 6.0)) - 0.5) * soft * 1.6;
     float inside = smoothstep(-soft * 0.3, soft, h - q.y + bleed);
     if (inside <= 0.0) {
@@ -119,8 +124,9 @@ float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, floa
     // Blooms: where water crept back into a drying wash it pushed the pigment out, leaving a pale patch
     // with a darker frill. Every painter fights them; here they are what makes it paint, not vector.
     float b = fbm2(q * float2(2.4, 4.1) + float2(k * 9.0 + uNoise.x, k * 4.0));
-    float pale = smoothstep(0.68, 0.72, b);
-    float frill = smoothstep(0.655, 0.68, b) * (1.0 - smoothstep(0.68, 0.70, b));
+    float bt = mix(0.76, 0.62, uHand.z);
+    float pale = smoothstep(bt, bt + 0.04, b);
+    float frill = smoothstep(bt - 0.025, bt, b) * (1.0 - smoothstep(bt, bt + 0.02, b));
     c = mix(c, mix(c, float3(uPaper.rgb), 0.2), pale * 0.7);
     c *= 1.0 - 0.12 * frill;
     if (uLand == 2.0) {
@@ -129,23 +135,24 @@ float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, floa
     } else {
         // Dark line where the wet edge dried, stronger on the near washes.
         float edge = exp(-depth * 140.0);
-        c *= 1.0 - 0.34 * edge * mix(0.45, 1.0, near);
+        c *= 1.0 - mix(0.18, 0.5, uHand.y) * edge * mix(0.45, 1.0, near);
     }
-    c *= 0.90 + 0.12 * vnoise(fc * 0.9 + float2(k * 41.0, 0.0));
+    float grain = mix(0.06, 0.2, uHand.x);
+    c *= 1.0 - grain + grain * 1.83 * vnoise(fc * 0.9 + float2(k * 41.0, 0.0));
     c = mix(c, mistCol, haze);
     return mix(col, c, inside);
 }
 
 // At most one tree per cell. The boughs taper in tiers and sit above the ridge,
 // so their shadows never streak into the wash beneath them.
-float fir(float2 point, float seed) {
+float fir(float2 point, float seed, float density) {
     float cell = floor(point.x);
     float r = hash12(float2(cell, seed));
     float y = point.y / (0.25 + r * 0.75);
     float x = abs(fract(point.x) - 0.5 + 0.07 * sin(4.0 * y + cell));
     float width = (1.0 - y) * (0.19 + 0.24 * (1.0 - fract(y * 4.5)));
     return (1.0 - smoothstep(width, width + 0.046, x)) * smoothstep(-0.06, 0.0, y) *
-        (1.0 - smoothstep(0.86, 1.0, y)) * smoothstep(0.14, 0.34, r);
+        (1.0 - smoothstep(0.86, 1.0, y)) * smoothstep(0.14 + (1.0 - density) * 0.55, 0.34 + (1.0 - density) * 0.55, r);
 }
 
 float3 world(float2 fragCoord) {
@@ -199,7 +206,9 @@ float3 world(float2 fragCoord) {
     float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
     col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
 
-    float cn = fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
+    float cn = uCloudStyle > 0.5
+        ? fbm4(float2(q.x * 0.6 + iTime * 0.004 + uNoise.x, q.y * 14.0 + uNoise.y))
+        : fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
     float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
     float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
     float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
@@ -207,7 +216,7 @@ float3 world(float2 fragCoord) {
     col *= 1.0 - 0.06 * cloudEdge * cloudMask;
 
     // The far ridge is the week of the token you follow (when there is one).
-    float h0 = uHorizonMix > 0.5 ? horizonRidge(q.x / aspect, uRidge0) : ridgeHeight(q.x, uRidge0, 1.0);
+    float h0 = uHorizonMix > 0.5 ? horizonRidge(q.x / aspect, uRidge0) : ridgeHeight(q.x, uRidge0, uSharp.x);
     float h1;
     float h2 = 0.0;
     float h3;
@@ -217,8 +226,8 @@ float3 world(float2 fragCoord) {
         float side = pick < 0.5 ? x01 : 1.0 - x01;
         float land = 1.0 - smoothstep(0.30, 0.78, side + w.x * 0.1);
         h0 = 0.47 + (h0 - 0.55) * 0.55;
-        h1 = mix(0.36, ridgeHeight(q.x, uRidge1, 0.75) + 0.04, land);
-        h2 = mix(0.34, ridgeHeight(q.x, uRidge2, 0.35) + 0.01, land * 0.85);
+        h1 = mix(0.36, ridgeHeight(q.x, uRidge1, max(uSharp.y, 0.5)) + 0.04, land);
+        h2 = mix(0.34, ridgeHeight(q.x, uRidge2, uSharp.z) + 0.01, land * 0.85);
         h3 = -1.0;
     } else if (dunes) {
         // Long dunes, softer and wider than mountains, from the same ridges.
@@ -227,17 +236,17 @@ float3 world(float2 fragCoord) {
         h2 = ridgeHeight(q.x * 0.5 + 7.0, uRidge2, 0.0) - 0.04;
         h3 = ridgeHeight(q.x * 0.42 + 11.0, uRidge3, 0.0) - 0.05;
     } else {
-        h1 = ridgeHeight(q.x, uRidge1, 0.6);
-        h2 = uLayers > 3.5 ? ridgeHeight(q.x, uRidge2, 0.2) : 0.0;
-        h3 = ridgeHeight(q.x, uRidge3, 0.0);
+        h1 = ridgeHeight(q.x, uRidge1, uSharp.y);
+        h2 = uLayers > 3.5 ? ridgeHeight(q.x, uRidge2, uSharp.z) : 0.0;
+        h3 = ridgeHeight(q.x, uRidge3, uSharp.w);
     }
     float haze = 0.18 + 0.5 * uMist;
     col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
     col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
     // Some valleys grow a line of firs along the middle ridge; the signature decides.
-    bool firs = !coast && !dunes && pick > 0.45;
+    bool firs = !coast && !dunes && uTrees > 0.35;
     if (firs && q.y > h1 - 0.004 && q.y < h1 + 0.035) {
-        float trees = fir(float2(q.x * 94.0, (q.y - h1) / 0.035), uNoise.x);
+        float trees = fir(float2(q.x * 94.0, (q.y - h1) / 0.035), uNoise.x, uTrees);
         col = mix(col, mix(float3(uL1.rgb), mistCol, haze * 0.65), trees * 0.87);
     }
     if (uLayers > 3.5 || coast || dunes) {
@@ -254,7 +263,7 @@ float3 world(float2 fragCoord) {
 
     if (firs && q.y > h3 - 0.005 && q.y < h3 + 0.11) {
         float cluster = 0.36 + 0.64 * smoothstep(0.06, 0.48, abs(uv.x - 0.5));
-        float trees = fir(float2(q.x * 38.0, (q.y - h3) / (0.10 * cluster)), uNoise.y);
+        float trees = fir(float2(q.x * 38.0, (q.y - h3) / (0.10 * cluster)), uNoise.y, uTrees);
         col = mix(col, float3(uL3.rgb) * (0.94 + 0.12 * w.y), trees);
     }
     if (uWater > 0.5) {
@@ -277,6 +286,27 @@ float3 world(float2 fragCoord) {
                 float shore = 0.07 + 0.05 * fbm4(float2(q.x * 1.6 + uNoise.y, 3.0)) + w.x * 0.03;
                 col = mix(col, paper, (1.0 - smoothstep(0.001, 0.006, abs(q.y - shore - 0.012))) * 0.45);
                 col = paintLayer(col, q, fc, shore, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
+            }
+        }
+        if (coast && uStacks > 0.5) {
+            // Rocks standing in the sea, where and how tall the signature says.
+            for (int i = 0; i < 3; i++) {
+                if (float(i) < uStacks) {
+                    float fi = float(i);
+                    float cx = 0.12 + 0.76 * fract(uNoise.y * 0.37 + fi * 0.414);
+                    float width = 0.03 + 0.045 * fract(uNoise.x * 0.53 + fi * 0.27);
+                    float top = wl + 0.02 + 0.055 * fract(uNoise.x * 0.71 + fi * 0.61);
+                    float base = wl - 0.012;
+                    float ty = clamp((q.y - base) / (top - base), 0.0, 1.0);
+                    // A worn rock: wide at the water, rounded and uneven on top.
+                    float halfW = width * (1.0 - 0.6 * ty * ty) + (vnoise(q * 45.0 + fi * 3.0) - 0.5) * 0.012;
+                    float crown = top + (vnoise(float2(x01 * 30.0 + fi, 2.0)) - 0.5) * 0.012;
+                    float inside = (1.0 - smoothstep(halfW - 0.003, halfW + 0.003, abs(x01 - cx))) *
+                        smoothstep(base - 0.004, base, q.y) * (1.0 - smoothstep(crown - 0.006, crown + 0.003 + w.x * 0.01, q.y));
+                    float3 rock = mix(float3(uL2.rgb), float3(uL3.rgb), 0.45) * (0.85 + 0.25 * vnoise(q * float2(30.0, 90.0) + fi * 7.0));
+                    rock *= 1.0 - mix(0.18, 0.4, uHand.y) * exp(-(crown - q.y) * 110.0);
+                    col = mix(col, mix(rock, mistCol, haze * 0.4), inside * 0.95);
+                }
             }
         }
     }
@@ -318,7 +348,7 @@ float3 world(float2 fragCoord) {
 
     float g = vnoise(fc * 0.45) * 0.6 + vnoise(fc * 1.3) * 0.4;
     float fiber = vnoise(float2(fc.x * 0.08, fc.y * 0.9));
-    col *= 0.95 + 0.07 * g + 0.025 * fiber;
+    col *= 0.95 + mix(0.04, 0.1, uHand.x) * g + 0.025 * fiber;
     col = mix(col, col * paper, 0.12);
     col *= 1.0 - 0.10 * smoothstep(0.4, 0.95, length(uv - 0.5));
     return clamp(col, 0.0, 1.0);
@@ -435,6 +465,12 @@ class WorldPainter {
         s.setFloatUniform("uLayers", dna.layerCount.toFloat())
 
         s.setFloatUniform("uLand", dna.land.ordinal.toFloat())
+        val sh = dna.sharpness
+        s.setFloatUniform("uSharp", sh[0], sh[1], sh[2], sh[3])
+        s.setFloatUniform("uHand", dna.hand.grain, dna.hand.edge, dna.hand.blooms, dna.hand.wet)
+        s.setFloatUniform("uCloudStyle", if (dna.streaks) 1f else 0f)
+        s.setFloatUniform("uStacks", if (dna.land == Land.Coast) dna.stacks.toFloat() else 0f)
+        s.setFloatUniform("uTrees", if (dna.land == Land.Valley) dna.trees else 0f)
         setSeal(dna, sealed)
         val (sealX, sealY) = sealCenter(width, height)
         s.setFloatUniform("uSealOn", if (sealed) 1f else 0f)
@@ -442,7 +478,7 @@ class WorldPainter {
         s.setFloatUniform("uSealSize", sealSize(width))
         val (sunX, sunY) = sunPosition(dna, weather)
         s.setFloatUniform("uSunPos", sunX, sunY)
-        s.setFloatUniform("uSunR", weather.sunRadius * if (dna.land == Land.Dunes) 1.3f else 1.09f)
+        s.setFloatUniform("uSunR", weather.sunRadius * dna.sunScale * if (dna.land == Land.Dunes) 1.2f else 1f)
         s.setFloatUniform("uLight", weather.light)
         s.setFloatUniform("uMist", weather.mist)
         s.setFloatUniform("uSat", weather.saturation)

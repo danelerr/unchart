@@ -36,7 +36,11 @@ class MarketWeatherTest {
     @Test fun theSignatureTurnsThePaletteAndStampsASymmetricSeal() {
         val worlds = (0 until 12).map { WorldDna.demo(it) }
         for (w in worlds) {
-            assertTrue(w.tint in -28f..28f)
+            assertTrue(w.tint in -30f..30f)
+            assertTrue(w.sunScale in 0.8f..1.35f)
+            assertTrue(w.stacks in 0..3)
+            assertTrue(w.sharpness.all { it in 0f..1f })
+            assertTrue(listOf(w.hand.grain, w.hand.edge, w.hand.blooms, w.hand.wet, w.trees).all { it in 0f..1f })
             val seal = w.seal
             assertEquals(64, seal.size)
             for (row in 0 until 8) for (col in 0 until 4) assertEquals(seal[row * 8 + col], seal[row * 8 + 7 - col])
@@ -44,6 +48,8 @@ class MarketWeatherTest {
         // Different wallets: different seals and different tints.
         assertEquals(worlds.size, worlds.map { it.seal.toList() }.distinct().size)
         assertEquals(worlds.size, worlds.map { it.tint }.distinct().size)
+        // The painter's hand differs too, not only the colors.
+        assertEquals(worlds.size, worlds.map { it.hand }.distinct().size)
     }
 
     @Test fun hueRotationKeepsGreysAndTurnsColors() {

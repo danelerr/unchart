@@ -61,6 +61,8 @@ data class UiState(
     val showingWorld: Boolean = false,
     /** The world is registered on Solana (its first moment frozen with the seed proof). */
     val registered: Boolean = false,
+    /** Android always opens this wallet (name, package): switching needs its default cleared first. */
+    val walletHint: Pair<String, String>? = null,
     /** Searching CoinGecko from the token sheet. */
     val search: String = "",
     val results: List<com.unchart.market.SearchHit> = emptyList(),
@@ -289,7 +291,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelFreeze() = _uiState.update { it.copy(askingFreeze = false) }
 
-    fun signOut() = viewModelScope.launch {
+    /**
+     * Signs out: Seeker Connect forgets the wallet's authorization (and which wallet it was), and the phone forgets
+     * the world and its seal. Signing again with the same wallet brings the same world back.
+     */
+    fun signOut() = viewModelScope.launch { forget() }
+
+    /**
+     * Another wallet: sign out, then connect again. With no wallet remembered, Android opens the wallet chooser
+     * (unless a wallet was set to always open), so Phantom, Solflare or Seed Vault can be picked.
+     */
+    fun switchWallet(host: ComponentActivity) = host.lifecycleScope.launch {
+        forget()
+        paint(host).join()
+    }
+
+    fun showWalletHint(name: String, pkg: String) = _uiState.update { it.copy(walletHint = name to pkg) }
+
+    fun closeWalletHint() = _uiState.update { it.copy(walletHint = null) }
+
+    private suspend fun forget() {
         runCatching { seekerConnect.disconnect() }
         marketJob?.cancel()
         tokenJob?.cancel()

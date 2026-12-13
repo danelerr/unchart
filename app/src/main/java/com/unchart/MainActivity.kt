@@ -37,6 +37,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Asks the launcher to place a widget (the system shows its own confirmation). */
+    /**
+     * The wallet Android always opens, when more than one is installed: then it never asks which one to use.
+     * Returns its name and package, or null when Android will ask (or only one wallet is installed).
+     */
+    private fun alwaysOpenedWallet(): Pair<String, String>? {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("solana-wallet:/v1/associate/local?association=x&port=1"))
+        val wallets = packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        if (wallets.size < 2) return null
+        val resolved = packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) ?: return null
+        val pkg = resolved.activityInfo.packageName
+        if (wallets.none { it.activityInfo.packageName == pkg }) return null // Android shows its chooser
+        return resolved.loadLabel(packageManager).toString() to pkg
+    }
+
+    /** Opens the wallet's app settings, where "Open by default" can be cleared. */
+    private fun openAppSettings(pkg: String) {
+        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", pkg, null)))
+    }
+
     private fun pinWidget(compact: Boolean) {
         val manager = AppWidgetManager.getInstance(this)
         val receiver = if (compact) SealWidgetReceiver::class.java else WindowWidgetReceiver::class.java
@@ -96,6 +115,13 @@ class MainActivity : ComponentActivity() {
                         onChooseSearched = { hit -> viewModel.chooseSearched(hit) },
                         onShowWorld = viewModel::showWorld,
                         onCloseWorld = viewModel::closeWorld,
+                        onSwitchWallet = {
+                            val always = alwaysOpenedWallet()
+                            if (always == null) viewModel.switchWallet(this) else viewModel.showWalletHint(always.first, always.second)
+                        },
+                        onWalletSettings = { pkg -> openAppSettings(pkg) },
+                        onContinueWallet = { viewModel.switchWallet(this) },
+                        onCloseWalletHint = viewModel::closeWalletHint,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

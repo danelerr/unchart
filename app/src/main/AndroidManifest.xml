@@ -8,6 +8,15 @@
         android:name="android.software.live_wallpaper"
         android:required="true" />
 
+    <!-- To see which installed wallets answer Mobile Wallet Adapter, and whether one is set to always open.
+         https://developer.android.com/training/package-visibility/declaring -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="solana-wallet" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

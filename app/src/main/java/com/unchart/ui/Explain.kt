@@ -142,20 +142,34 @@ fun SealMark(dna: WorldDna, size: Dp, modifier: Modifier = Modifier) {
 fun traits(dna: WorldDna): List<Pair<String, String>> {
     val tint = dna.tint.roundToInt()
     val land = when (dna.land) {
-        Land.Valley -> if (dna.water) "A valley with a lake" else "A valley"
-        Land.Coast -> "A coast by the sea"
+        Land.Valley -> listOfNotNull("A valley", "a lake".takeIf { dna.water }, "a forest".takeIf { dna.trees > 0.7f } ?: "firs".takeIf { dna.trees > 0.35f })
+            .joinToString(", ").replaceFirstChar { it.uppercase() }
+        Land.Coast -> "A coast by the sea" + when (dna.stacks) { 0 -> ""; 1 -> ", one rock at sea"; else -> ", ${dna.stacks} rocks at sea" }
         Land.Dunes -> "Dunes"
     }
+    val peaks = dna.sharpness.take(2).average()
+    val mountains = when {
+        peaks > 0.75 -> "Jagged peaks"
+        peaks > 0.45 -> "Ridges and peaks"
+        else -> "Rolling hills"
+    } + ", ${dna.layerCount} layers"
     val sun = when {
-        dna.sunX < 0.4f -> "Rises on the left"
-        dna.sunX > 0.6f -> "Rises on the right"
-        else -> "Rises in the middle"
+        dna.sunX < 0.4f -> "left"
+        dna.sunX > 0.6f -> "right"
+        else -> "in the middle"
     }
+    val sky = (if (dna.streaks) "Long streaks of cloud" else "Soft clouds") + ", a ${if (dna.sunScale > 1.15f) "big" else if (dna.sunScale < 0.95f) "small" else ""} sun ${if (sun == "in the middle") sun else "on the $sun"}"
+    val brush = listOf(
+        if (dna.hand.grain > 0.6f) "grainy pigment" else "smooth pigment",
+        if (dna.hand.wet > 0.6f) "wet edges" else "crisp edges",
+        if (dna.hand.blooms > 0.6f) "many blooms" else if (dna.hand.blooms < 0.3f) "few blooms" else null,
+    ).filterNotNull().joinToString(", ").replaceFirstChar { it.uppercase() }
     return listOf(
         "Colors" to "${dna.palette.name}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
         "Land" to land,
-        "Mountains" to "${dna.layerCount} ridges, shaped by your bytes",
-        "Sun" to sun,
+        "Mountains" to mountains,
+        "Sky" to sky.replace("  ", " "),
+        "Brush" to brush,
         "Seal" to "8×8, from your signature",
     )
 }
