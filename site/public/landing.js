@@ -6,7 +6,6 @@
 
   var WORKER = "https://unchart-weather.parmelia.workers.dev/weather?ids=";
   var TOKENS = [["solana", "SOL"], ["seeker", "SKR"], ["jupiter-exchange-solana", "JUP"], ["bonk", "BONK"], ["dogwifcoin", "WIF"], ["bitcoin", "BTC"]];
-  var SCENES = ["Valley", "Coast", "Dunes"];
   var MOODS = { Mist: { label: "Foggy", sun: "#A9ADB6", ms: 2300 }, Clear: { label: "Clear", sun: "#7C7FAE", ms: 1700 }, Bloom: { label: "Sunny", sun: "#F08A4B", ms: 1300 } };
   var PAPER = [242, 236, 225];
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -15,25 +14,24 @@
   var ctx = canvas.getContext("2d");
   var W = canvas.width, H = canvas.height, DIAG = Math.hypot(W, H);
   var tokensEl = document.getElementById("tokens");
-  var scenesEl = document.getElementById("scenes");
   var moodEl = document.getElementById("mood");
   var lineEl = document.getElementById("line");
   var wordSun = document.getElementById("word-sun");
 
-  var state = { token: null, scene: "Valley", coins: {}, suns: {} };
+  var state = { token: null, coins: {}, suns: {} };
   var images = {}, greys = {}, frame = 0;
 
   function moodOf(change) { return change >= 1 ? "Bloom" : change <= -1 ? "Mist" : "Clear"; }
   function pct(x) { return (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%"; }
 
-  function load(scene, mood) {
-    var key = scene + "-" + mood;
+  function load(mood) {
+    var key = mood;
     if (!images[key]) {
       images[key] = new Promise(function (resolve, reject) {
         var img = new Image();
         img.onload = function () { resolve(img); };
         img.onerror = reject;
-        img.src = "/art/hero-" + key.toLowerCase() + ".webp";
+        img.src = "/art/hero-" + mood.toLowerCase() + ".webp";
       });
     }
     return images[key];
@@ -74,14 +72,14 @@
   function show(animate) {
     var coin = state.coins[state.token];
     var mood = coin ? moodOf(coin.change24h) : "Clear";
-    var key = state.scene + "-" + mood;
+    var key = mood;
     var m = MOODS[mood];
     moodEl.textContent = m.label;
     lineEl.textContent = coin ? coin.symbol + " " + pct(coin.change24h) + " · 24h" : "Sample · market offline";
     wordSun.style.background = m.sun;
     var warm = coin ? Math.max(-1, Math.min(1, Math.sign(coin.change24h) * Math.sqrt(Math.abs(coin.change24h) / 4))) : 0;
 
-    load(state.scene, mood).then(function (img) {
+    load(mood).then(function (img) {
       cancelAnimationFrame(frame);
       var sun = state.suns[key] || [W / 2, H / 3];
       if (reduce || !animate) { ctx.drawImage(img, 0, 0, W, H); return; }
@@ -109,8 +107,8 @@
         if (t < 1) frame = requestAnimationFrame(step); else ctx.drawImage(img, 0, 0, W, H);
       })(start);
     });
-    // Warm the cache for the other scenes of this weather.
-    SCENES.forEach(function (s) { load(s, mood); });
+    // Warm the cache for the other weathers.
+    Object.keys(MOODS).forEach(load);
   }
 
   function press(group, active) {
@@ -124,13 +122,6 @@
     b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", function () { state.token = t[0]; press(tokensEl, b); show(true); });
     tokensEl.appendChild(b);
-  });
-  SCENES.forEach(function (s) {
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "scene"; b.textContent = s;
-    b.setAttribute("aria-pressed", String(s === state.scene));
-    b.addEventListener("click", function () { state.scene = s; press(scenesEl, b); show(true); });
-    scenesEl.appendChild(b);
   });
   document.getElementById("replay").addEventListener("click", function () { show(true); });
 

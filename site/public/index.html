@@ -70,12 +70,10 @@
     background: var(--glass); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
     border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 30px 60px -30px rgba(22, 20, 26, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.9); }
   .tokens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; }
-  .token, .scene { font: 500 12px/1.25 var(--mono); padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.6); cursor: pointer; min-height: 44px; color: var(--ink); text-align: left; }
+  .token { font: 500 12px/1.25 var(--mono); padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.6); cursor: pointer; min-height: 44px; color: var(--ink); text-align: left; }
   .token small { display: block; font-size: 11px; color: var(--muted); }
-  .token[aria-pressed="true"], .scene[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .token[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
   .token[aria-pressed="true"] small { color: rgba(255, 255, 255, 0.72); }
-  .scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-  .scene { text-align: center; min-height: 40px; }
   .src { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
   .src a { color: var(--muted); }
   .replay { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; min-height: 24px; }
@@ -99,13 +97,13 @@
   .also b { color: var(--ink); font-weight: 500; }
 
   /* Yours alone */
-  .worlds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 28px; }
-  .world { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .worlds { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+  .world { margin: 0; }
   .world img { width: 100%; aspect-ratio: 360 / 780; object-fit: cover; border-radius: 12px; }
   .world figcaption { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding-top: 4px; letter-spacing: 0.08em; text-transform: uppercase; }
 
   /* On your Seeker */
-  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; align-items: start; }
+  .shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: start; }
   .shot { margin: 0; }
   .shot .frame { border-radius: 30px; padding: 8px; background: #121016; box-shadow: 0 30px 60px -36px rgba(22, 20, 26, 0.5); }
   .shot .frame img { border-radius: 23px; width: 100%; }
@@ -136,8 +134,8 @@
     .bar nav { display: none; }
     .weathers, .also { grid-template-columns: minmax(0, 1fr); }
     .weather, .also p { border-right: 0; border-bottom: 1px solid var(--line); }
-    .worlds { grid-template-columns: minmax(0, 1fr); }
-    .shots { grid-template-columns: minmax(0, 1fr); max-width: 380px; margin: 0 auto; }
+    .worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .spec { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   }
 </style>
@@ -159,7 +157,7 @@
       <div>
         <span class="label">For Solana Seeker · live wallpaper + widgets</span>
         <h1>The market, <em>without</em> the chart.</h1>
-        <p class="lede">Personalize your Seeker with a living watercolor. <b>Your token's day sets the weather, its week draws the far mountains, and every time you look, the color comes back.</b> Sign once with your wallet and the world is yours alone.</p>
+        <p class="lede">Personalize your Seeker with a living watercolor. <b>Your wallet's signature paints the world and stamps it with your seal.</b> The token you follow, any token on CoinGecko, sets its weather; its week draws the far mountains; and every time you look, the color comes back.</p>
         <div class="actions">
           <a class="btn dark" href="/unchart.apk" download>↓ Download for Android</a>
           <a class="btn ghost" href="https://github.com/danelerr/unchart">→ Read the code</a>
@@ -175,8 +173,7 @@
         <div class="try">
           <span class="label">Follow a token · live</span>
           <div class="tokens" id="tokens"></div>
-          <span class="label">Scene</span>
-          <div class="scenes" id="scenes"></div>
+          <p class="fine" style="margin:0 0 2px">In the app, search any token CoinGecko lists.</p>
           <div class="src"><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a><button class="replay" id="replay" type="button">Replay</button></div>
         </div>
       </div>
@@ -189,9 +186,9 @@
       <h2>Glance. Know. Move on.</h2>
       <p class="sub">No candles, no red numbers shouting at you. The weather is the last 24 hours of the token you follow, read from CoinGecko. You learn it in a day.</p>
       <div class="weathers">
-        <article class="weather"><img src="/art/hero-valley-mist.webp" alt="The same landscape drained to grey, the sun sinking into fog" loading="lazy"><div><span class="label">Down 1% or more</span><h3><i style="background:#A9ADB6"></i>Foggy</h3><p>The color drains to grey and the sun sinks into the fog.</p></div></article>
-        <article class="weather"><img src="/art/hero-valley-clear.webp" alt="The landscape in calm colors under a pale violet sun" loading="lazy"><div><span class="label">Within 1%</span><h3><i style="background:#7C7FAE"></i>Clear</h3><p>A calm day. Nothing to look at twice.</p></div></article>
-        <article class="weather"><img src="/art/hero-valley-bloom.webp" alt="The landscape in full color under a high orange sun" loading="lazy"><div><span class="label">Up 1% or more</span><h3><i style="background:#F08A4B"></i>Sunny</h3><p>Color floods back; the sun climbs and burns orange.</p></div></article>
+        <article class="weather"><img src="/art/hero-mist.webp" alt="The same landscape drained to grey, the sun sinking into fog" loading="lazy"><div><span class="label">Down 1% or more</span><h3><i style="background:#A9ADB6"></i>Foggy</h3><p>The color drains to grey and the sun sinks into the fog.</p></div></article>
+        <article class="weather"><img src="/art/hero-clear.webp" alt="The landscape in calm colors under a pale violet sun" loading="lazy"><div><span class="label">Within 1%</span><h3><i style="background:#7C7FAE"></i>Clear</h3><p>A calm day. Nothing to look at twice.</p></div></article>
+        <article class="weather"><img src="/art/hero-bloom.webp" alt="The landscape in full color under a high orange sun" loading="lazy"><div><span class="label">Up 1% or more</span><h3><i style="background:#F08A4B"></i>Sunny</h3><p>Color floods back; the sun climbs and burns orange.</p></div></article>
       </div>
       <div class="also">
         <p><b>The far mountains</b> are the token's last 7 days: CoinGecko's sparkline, drawn as a ridge.</p>
@@ -204,13 +201,17 @@
   <section id="yours">
     <div class="wrap">
       <span class="label">Yours alone</span>
-      <h2>Your wallet paints it.</h2>
-      <p class="sub">Pick a token and a scene. Then sign one plain-text message with your Seeker wallet: the signature picks the palette, the shape of the land and where the sun sits. Same wallet, same world, on any phone. Nothing is stored on a server, and no two wallets get the same painting.</p>
+      <h2>Your wallet paints it, and signs it.</h2>
+      <p class="sub">Sign one plain-text message with your Seeker wallet. Its 64 bytes pick the palette and turn it to your own tint, shape the land, place the sun, and become your seal: 8×8 squares stamped in vermilion, like a painter's chop. Same wallet, same world, on any phone. Nothing is stored on a server. Eight wallets, eight worlds:</p>
       <div class="worlds">
-        <figure class="world"><img src="/art/world0-valley.webp" alt="Valley in a violet world" loading="lazy"><img src="/art/world0-coast.webp" alt="Coast in a violet world" loading="lazy"><img src="/art/world0-dunes.webp" alt="Dunes in a violet world" loading="lazy"><figcaption>Wallet A</figcaption></figure>
-        <figure class="world"><img src="/art/world1-valley.webp" alt="Valley in a rose world" loading="lazy"><img src="/art/world1-coast.webp" alt="Coast in a rose world" loading="lazy"><img src="/art/world1-dunes.webp" alt="Dunes in a rose world" loading="lazy"><figcaption>Wallet B</figcaption></figure>
-        <figure class="world"><img src="/art/world2-valley.webp" alt="Valley in an ochre world" loading="lazy"><img src="/art/world2-coast.webp" alt="Coast in an ochre world" loading="lazy"><img src="/art/world2-dunes.webp" alt="Dunes in an ochre world" loading="lazy"><figcaption>Wallet C</figcaption></figure>
-        <figure class="world"><img src="/art/world3-valley.webp" alt="Valley in a green world" loading="lazy"><img src="/art/world3-coast.webp" alt="Coast in a green world" loading="lazy"><img src="/art/world3-dunes.webp" alt="Dunes in a green world" loading="lazy"><figcaption>Wallet D</figcaption></figure>
+        <figure class="world"><img src="/art/wallet0.webp" alt="Wallet A: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet A</figcaption></figure>
+        <figure class="world"><img src="/art/wallet1.webp" alt="Wallet B: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet B</figcaption></figure>
+        <figure class="world"><img src="/art/wallet2.webp" alt="Wallet C: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet C</figcaption></figure>
+        <figure class="world"><img src="/art/wallet3.webp" alt="Wallet D: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet D</figcaption></figure>
+        <figure class="world"><img src="/art/wallet4.webp" alt="Wallet E: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet E</figcaption></figure>
+        <figure class="world"><img src="/art/wallet5.webp" alt="Wallet F: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet F</figcaption></figure>
+        <figure class="world"><img src="/art/wallet6.webp" alt="Wallet G: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet G</figcaption></figure>
+        <figure class="world"><img src="/art/wallet7.webp" alt="Wallet H: its own colors, land, sun and seal on a sunny day" loading="lazy"><figcaption>Wallet H</figcaption></figure>
       </div>
     </div>
   </section>
@@ -219,11 +220,12 @@
     <div class="wrap">
       <span class="label">On your Seeker</span>
       <h2>Wallpaper, widgets, lock screen.</h2>
-      <p class="sub">Screens from the app as it runs today.</p>
+      <p class="sub">Screens from the app as it runs today, on a test wallet.</p>
       <div class="shots">
-        <figure class="shot"><div class="frame"><img src="/shots/app.webp" alt="Unchart app: Sunny, JUP up 4.2% in 24 hours, the far mountains are JUP's last 7 days, scene Valley, Set as wallpaper" loading="lazy"></div><h3>Today, in one word</h3><p>The weather, your token and your scene on liquid glass. Set it as your wallpaper in one tap.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/tokens.webp" alt="Token picker with SOL, SKR, JUP, BONK, WIF and BTC, their 24 hour and 7 day changes and weather" loading="lazy"></div><h3>Slide to preview</h3><p>Drag a drop of glass across tokens: the world takes each one's weather before you choose.</p></figure>
-        <figure class="shot"><div class="widgets"><img class="window" src="/shots/widget-window.webp" alt="Window widget: Sunny, JUP plus 4.2% in 24 hours, CoinGecko, December 13, 02:27" loading="lazy"><img class="seal" src="/shots/widget-seal.webp" alt="Seal widget: JUP plus 4.2%, 24 hours, CoinGecko" loading="lazy"></div><h3>Widgets that tell the time of the reading</h3><p>Window and Seal on the home screen, and on lock screens that support widgets.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/app.webp" alt="Unchart: Sunny, JUP up 1.9% in 24 hours, the far mountains are JUP's last 7 days, the wallet's seal at the top and on the painting" loading="lazy"></div><h3>Today, in one word</h3><p>The weather, your token, and your seal, at the top and on the painting.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/world.webp" alt="Your world: the seal and the traits the signature picked, and Put it on Solana" loading="lazy"></div><h3>Your world</h3><p>What your signature picked, in words, and one tap to register it on Solana.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/explain.webp" alt="What am I seeing: numbered marks on the sun, the far mountains with the dotted 7-day line, and the seal" loading="lazy"></div><h3>What am I seeing?</h3><p>Numbered marks on the painting: the sun is today, the far mountains are the last 7 days, the seal is you.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/home.webp" alt="Home screen with the Unchart wallpaper and the Window widget: Sunny, JUP plus 1.9% in 24 hours" loading="lazy"></div><h3>Home and lock screen</h3><p>The live wallpaper and the Window widget, with CoinGecko and the time of the reading.</p></figure>
       </div>
     </div>
   </section>
@@ -233,9 +235,9 @@
       <span class="label">Under the hood</span>
       <h2>Real data, real chain, light on battery.</h2>
       <div class="specs">
-        <div class="spec"><span class="label">CoinGecko API</span><p>Prices, 1 h, 24 h and 7 d changes, the 7-day sparkline and icons from <code>/coins/markets</code>, through a Cloudflare Worker that keeps the key out of the app and caches for a minute.</p></div>
+        <div class="spec"><span class="label">CoinGecko API</span><p>Prices, 1 h, 24 h and 7 d changes, the 7-day sparkline and icons from <code>/coins/markets</code>, and any token by name from <code>/search</code>, through a Cloudflare Worker that keeps the key out of the app and caches the answers.</p></div>
         <div class="spec"><span class="label">Seeker Connect</span><p>Mobile Wallet Adapter: one plain-text message, signed once; the wallet shows Unchart as verified through Digital Asset Links. Your <code>.skr</code> name signs the painting; Seeker Genesis holders get a gold sun.</p></div>
-        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXk…NWwZ</code></a> on devnet. "Freeze this moment" stores the reading on chain and proves the world's seed came from your signature with the native Ed25519 verifier. Unchart pays the fee. <span class="ok">8 of 8 devnet tests pass.</span></p></div>
+        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXk…NWwZ</code></a> on devnet. "Put it on Solana" registers your world to your wallet, proving with the native Ed25519 verifier that its seed came from your signature; every freeze after that keeps a moment. Unchart pays the fee. <span class="ok">8 of 8 devnet tests pass.</span></p></div>
         <div class="spec"><span class="label">Watercolor engine</span><p>AGSL shaders on the GPU: wet edges, blooms, granulation. The painting is made once and kept; the color coming back is a cheap pass over it, and nothing moves in Battery Saver or when the phone runs hot.</p></div>
         <div class="spec"><span class="label">Open source</span><p><a href="https://github.com/danelerr/unchart">github.com/danelerr/unchart</a> · Kotlin, Jetpack Compose, AGSL, Rust, Cloudflare Workers.</p></div>
       </div>
