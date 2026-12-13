@@ -106,6 +106,17 @@ object FreezeClient {
         }
     }
 
+    /**
+     * Whether this wallet's world is already registered on chain (its World account holds at least one moment), so
+     * signing again on a new phone or after a reinstall finds it. Null when devnet can't be reached.
+     */
+    suspend fun isRegistered(owner: String): Boolean? = withContext(Dispatchers.IO) {
+        runCatching {
+            val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), SolanaPublicKey.from(owner).bytes), PROGRAM).getOrThrow()
+            momentCount(world.base58()) > 0
+        }.getOrNull()
+    }
+
     private fun momentCount(world: String): Int {
         val result = rpc("getAccountInfo", JSONArray().put(world).put(JSONObject().put("encoding", "base64")))
         val value = result.optJSONObject("value") ?: return 0

@@ -41,8 +41,15 @@ class MainActivity : ComponentActivity() {
      * The wallet Android always opens, when more than one is installed: then it never asks which one to use.
      * Returns its name and package, or null when Android will ask (or only one wallet is installed).
      */
+    private val walletIntent get() = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("solana-wallet:/v1/associate/local?association=x&port=1"))
+
+    /** Whether any Mobile Wallet Adapter wallet is installed (visible through the manifest's <queries>). */
+    private fun hasWallet() = packageManager.queryIntentActivities(walletIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
+
+    private fun paintOrExplain() = if (hasWallet()) viewModel.paint(this) else viewModel.noWallet()
+
     private fun alwaysOpenedWallet(): Pair<String, String>? {
-        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("solana-wallet:/v1/associate/local?association=x&port=1"))
+        val intent = walletIntent
         val wallets = packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
         if (wallets.size < 2) return null
         val resolved = packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) ?: return null
@@ -81,7 +88,7 @@ class MainActivity : ComponentActivity() {
                 if (state.dna == null) {
                     WelcomeScreen(
                         state = state,
-                        onPaint = { viewModel.paint(this) },
+                        onPaint = { paintOrExplain() },
                         onExplore = viewModel::explore,
                     )
                 } else {
@@ -106,7 +113,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onAddWidget = ::pinWidget,
-                        onPaint = { viewModel.paint(this) },
+                        onPaint = { paintOrExplain() },
                         onPreview = viewModel::preview,
                         onRefresh = { viewModel.refreshMarket(force = true) },
                         onStorySkip = viewModel::skipStory,

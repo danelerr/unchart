@@ -36,11 +36,6 @@ class SeedStore(context: Context, name: String = "unchart") {
         get() = Mood.entries.getOrElse(prefs.getInt(KEY_MOOD, Mood.Clear.ordinal)) { Mood.Clear }
         set(value) = prefs.edit().putInt(KEY_MOOD, value.ordinal).apply()
 
-    /** The weather the wallpaper last finished showing, so the next unlock can move from it. */
-    var lastSeen: Mood?
-        get() = prefs.getInt(KEY_LAST_SEEN, -1).takeIf { it >= 0 }?.let { Mood.entries.getOrNull(it) }
-        set(value) = prefs.edit().putInt(KEY_LAST_SEEN, value?.ordinal ?: -1).apply()
-
     /** Last market reading, shared by the app and the wallpaper. */
     var coin: Coin?
         get() {
@@ -48,7 +43,8 @@ class SeedStore(context: Context, name: String = "unchart") {
             return Coin(
                 id = id,
                 symbol = prefs.getString(KEY_COIN_SYMBOL, "") ?: "",
-                price = prefs.getFloat(KEY_COIN_PRICE, 0f).toDouble(),
+                // Kept as text, so a long-tail price like 0.00000123 keeps every digit (a Float would round it).
+                price = prefs.getString(KEY_COIN_PRICE_EXACT, null)?.toDoubleOrNull() ?: prefs.getFloat(KEY_COIN_PRICE, 0f).toDouble(),
                 change1h = prefs.getFloat(KEY_COIN_1H, 0f).toDouble(),
                 change24h = prefs.getFloat(KEY_COIN_24H, 0f).toDouble(),
                 fetchedAt = prefs.getLong(KEY_COIN_AT, 0L),
@@ -65,7 +61,7 @@ class SeedStore(context: Context, name: String = "unchart") {
                 .putString(KEY_COIN_CHOICE, value.id)
                 .putLong("source_time", value.updatedAt)
                 .putString(KEY_COIN_SYMBOL, value.symbol)
-                .putFloat(KEY_COIN_PRICE, value.price.toFloat())
+                .putString(KEY_COIN_PRICE_EXACT, value.price.toString())
                 .putFloat(KEY_COIN_1H, value.change1h.toFloat())
                 .putFloat(KEY_COIN_24H, value.change24h.toFloat())
                 .putLong(KEY_COIN_AT, value.fetchedAt)
@@ -148,7 +144,7 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_DEMO = "demo"
         const val KEY_SIGNATURE = "signature"
         const val KEY_MOOD = "mood"
-        const val KEY_LAST_SEEN = "last_seen"
+        const val KEY_COIN_PRICE_EXACT = "coin_price_exact"
         const val KEY_COIN_ID = "coin_id"
         const val KEY_COIN_SYMBOL = "coin_symbol"
         const val KEY_COIN_PRICE = "coin_price"

@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -238,8 +241,8 @@ fun ExplainOverlay(
         }
 
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ink.copy(alpha = 0.86f))
-                .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.72f).background(Ink.copy(alpha = 0.86f))
+                .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             Text(
                 coin?.let(MarketWeather::why) ?: "A sample world. Follow a token and its market sets the weather.",
@@ -266,8 +269,8 @@ fun ExplainOverlay(
                 }
                 Text(
                     state.preview?.let { change ->
-                        val what = WhatIf.first { it.first == change }.second.replace("falls", "fell").replace("stays", "stayed").replace("rises", "rose")
-                        "A preview: if ${coin.symbol} $what today (about ${MarketWeather.price(MarketWeather.priceIf(coin, change))}), your world would look like this. The real weather always comes from CoinGecko."
+                        val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
+                        "A preview: if ${coin.symbol} $what over the last 24 hours instead (it would be about ${MarketWeather.price(MarketWeather.priceIf(coin, change))} now), your world would look like this. The real weather always comes from CoinGecko."
                     } ?: "Tap one to see your world on another day.",
                     style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
                     modifier = Modifier.fillMaxWidth(),

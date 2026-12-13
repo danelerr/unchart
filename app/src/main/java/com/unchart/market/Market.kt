@@ -197,13 +197,21 @@ object MarketWeather {
 
     fun weather(coin: Coin): Weather = weather(coin.change24h, coin.change1h)
 
-    /** The weather of a day: also for a "what if" preview, with a change the market didn't make. */
+    /**
+     * The weather of a day: also for a "what if" preview, with a change the market didn't make.
+     * Rain has one rule, shared by the painting and the words in [why]: it rains on a foggy day (down 1% or more in
+     * 24 hours) and when the last hour moved 1.5% or more, and never otherwise.
+     */
     fun weather(change24h: Double, change1h: Double = 0.0): Weather {
         val s = score(change24h)
         val base = if (s < 0f) Weather.lerp(Weather.Clear, Weather.Mist, -s) else Weather.lerp(Weather.Clear, Weather.Bloom, s)
-        val rain = ((abs(change1h) - 1.5) / 2.0).coerceIn(0.0, 0.5).toFloat()
-        return base.copy(rain = maxOf(base.rain, rain))
+        val dayRain = if (mood(change24h) == Mood.Mist) base.rain else 0f
+        val hourRain = if (abs(change1h) >= HOUR_RAIN) (0.15 + (abs(change1h) - HOUR_RAIN) / 4.0).coerceAtMost(0.5).toFloat() else 0f
+        return base.copy(rain = maxOf(dayRain, hourRain))
     }
+
+    /** A last hour that moved this much (in %) brings rain. */
+    private const val HOUR_RAIN = 1.5
 
     /**
      * "Why am I seeing this?" in words, from CoinGecko's numbers: the last 24 hours (the weather), the week (the far
@@ -218,7 +226,7 @@ object MarketWeather {
         val week = if (!coin.change7d.isFinite()) "" else if (coin.change7d >= 0)
             " This week it's up ${percent(coin.change7d)}, so the far mountains end higher than they start."
         else " This week it's down ${percent(coin.change7d)}, so the far mountains end lower than they start."
-        val hour = if (abs(coin.change1h) >= 1.5) " It moved ${percent(coin.change1h)} in the last hour, so rain is falling." else ""
+        val hour = if (abs(coin.change1h) >= HOUR_RAIN) " It moved ${percent(coin.change1h)} in the last hour, so rain is falling." else ""
         return day + week + hour
     }
 
@@ -229,8 +237,15 @@ object MarketWeather {
         Mood.Clear -> "${coin.symbol} barely moved in 24 hours (${change(coin)})"
     }
 
-    /** What the price would be had the token made [change24h] instead of its real change. */
-    fun priceIf(coin: Coin, change24h: Double): Double = coin.price / (1 + coin.change24h / 100) * (1 + change24h / 100)
+    /**
+     * What the price would be now had the token made [change24h] over the last 24 hours instead of its real change
+     * (the same starting price, another day). Not a forecast from now.
+     */
+    fun priceIf(coin: Coin, change24h: Double): Double {
+        // A real change near -100% leaves no meaningful starting price.
+        if (coin.change24h <= -99.0) return coin.price
+        return coin.price / (1 + coin.change24h / 100) * (1 + change24h / 100)
+    }
 
     fun price(value: Double): String = when {
         value >= 1000 -> "$" + "%,.0f".format(java.util.Locale.ENGLISH, value)

@@ -162,6 +162,34 @@ fun LiquidButton(
     )
 }
 
+/**
+ * A secondary action: a smaller liquid capsule with a label, the same glass as the main button, so every tappable
+ * thing in Unchart is glass and only footnotes are plain text.
+ */
+@Composable
+fun GlassChip(
+    text: String,
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    dark: Boolean = false,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+) {
+    LiquidButton(onClick, backdrop, modifier, dark = dark, enabled = enabled, height = 44.dp, tint = 0.30f, onClickLabel = onClickLabel) {
+        Text(
+            text,
+            maxLines = 1,
+            style = TextStyle(
+                fontFamily = Sans,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = (if (dark) Paper else Ink).copy(alpha = if (enabled) 1f else 0.5f),
+            ),
+        )
+    }
+}
+
 /** The main action of a screen: a full-width liquid capsule with a label. */
 @Composable
 fun GlassButton(

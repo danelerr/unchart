@@ -23,8 +23,22 @@ class MarketWeatherTest {
         assertEquals(1f, MarketWeather.score(coin(57.0)))
         assertEquals(-1f, MarketWeather.score(coin(-77.0)))
         assertEquals(0.5f, MarketWeather.score(coin(1.0)))
-        assertEquals(0f, MarketWeather.weather(coin(0.0, 1.5)).rain)
         assertEquals(0.5f, MarketWeather.weather(coin(0.0, -4.0)).rain)
+    }
+
+    /** One rule for rain, in the painting and in the words: a foggy day, or a last hour that moved 1.5% or more. */
+    @Test fun rainFollowsTheWordsExactly() {
+        assertEquals(0f, MarketWeather.weather(coin(-0.5)).rain)
+        assertEquals(0f, MarketWeather.weather(coin(0.3, 1.49)).rain)
+        assertTrue(MarketWeather.weather(coin(0.3, 1.5)).rain > 0f)
+        assertTrue(MarketWeather.why(coin(0.3, 1.5)).contains("rain is falling"))
+        assertTrue(MarketWeather.weather(coin(-1.0)).rain > 0f)
+        assertEquals(0f, MarketWeather.weather(coin(2.0)).rain)
+    }
+
+    @Test fun aWhatIfPriceSurvivesATotalCrash() {
+        val crashed = Coin("x", "X", 0.0001, 0.0, -100.0, fetchedAt = 1L)
+        assertEquals(0.0001, MarketWeather.priceIf(crashed, 2.0), 0.0)
     }
 
     @Test fun freshnessUsesTheSourceTime() {

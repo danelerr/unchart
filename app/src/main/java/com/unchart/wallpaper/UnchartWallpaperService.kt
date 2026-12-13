@@ -77,7 +77,10 @@ class UnchartWallpaperService : WallpaperService() {
         private var warmth = 0f
         private var horizon: FloatArray? = null
         private var refresh: Job? = null
-        private var lastWeather: Weather? = null
+        // What the wallpaper last showed, as you'd describe it: the token and its weather word. A new reading whose
+        // decimals moved repaints the still image but doesn't replay the color coming back.
+        private var lastShown: String? = null
+        private var shownKey: String? = null
 
         // The finished painting and what it was painted from.
         private var painting: Bitmap? = null
@@ -160,10 +163,11 @@ class UnchartWallpaperService : WallpaperService() {
             horizon = coin?.horizon
             to = coin?.let(MarketWeather::weather) ?: Weather.of(target)
             warmth = coin?.let(MarketWeather::score) ?: 0f
-            val changed = lastWeather != null && lastWeather != to
+            shownKey = "${coin?.id}|$target"
+            val changed = lastShown != null && lastShown != shownKey
             val away = developNext && SystemClock.elapsedRealtime() - offAt >= GLANCE_MS
             developNext = false
-            if ((away || changed || lastWeather == null) && !shouldStayStill()) {
+            if ((away || changed || lastShown == null) && !shouldStayStill()) {
                 seconds = Develop.seconds(target)
                 startNanos = 0L
                 choreographer.postFrameCallback(frame)
@@ -176,8 +180,7 @@ class UnchartWallpaperService : WallpaperService() {
 
         private fun rememberWeather() {
             startNanos = 0L
-            lastWeather = to
-            if (!isPreview && store.lastSeen != target) store.lastSeen = target
+            lastShown = shownKey
         }
 
         /** The finished painting for this surface, painted again only when something in it changed. */

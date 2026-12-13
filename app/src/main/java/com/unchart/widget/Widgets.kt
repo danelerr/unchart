@@ -234,7 +234,8 @@ object Widgets {
                 if (kind !in kinds) continue
                 val k = imageKey(world, kind)
                 if (images.containsKey(k)) continue
-                if (images.size >= 6) images.clear()
+                // Only the latest painting of each kind is kept: older ones of that kind go, the other kind stays.
+                images.keys.removeAll { it.startsWith("$kind|") }
                 images[k] = WorldSnapshot.render(
                     world.dna, world.weather, w, h,
                     genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = kind == "window" && world.signed,
@@ -259,7 +260,7 @@ object Widgets {
         if (kinds.isEmpty()) return
         paint(context, kinds)
         revision.update { it + 1 }
-        for (widget in listOf(WindowWidget(), SealWidget())) {
+        for (widget in listOfNotNull(WindowWidget().takeIf { "window" in kinds }, SealWidget().takeIf { "seal" in kinds })) {
             try {
                 widget.updateAll(context)
             } catch (e: kotlinx.coroutines.CancellationException) {

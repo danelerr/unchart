@@ -32,7 +32,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
    seeing this?** tells you in words, and lets you preview your world if the token fell or rose 2%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
    **Widgets** adds *Window* and *Seal* to the home screen (and the lock screen where the phone allows it).
-5. Tap your seal at the top, then **Put it on Solana**: one approval registers the world to your wallet with
+5. Tap **Register my world**: one approval registers the world to your wallet with
    Unchart's program on devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it.
 
 ---
@@ -48,7 +48,7 @@ flowchart LR
     D --> R[AGSL shader]
     X --> R
     R --> A[App] & L[Live wallpaper]
-    A -- Freeze this moment --> P[Unchart program on Solana]
+    A -- Register my world · Save today --> P[Unchart program on Solana]
 ```
 
 1. **Your wallet paints it.** Sign one plain-text message with your Seeker wallet (shown before the wallet opens,
@@ -62,7 +62,7 @@ flowchart LR
 2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
-   swing. Fast moves in the last hour add rain. The farthest ridge is the token's last 7 days from CoinGecko. The
+   swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. The
    panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker has six,
    and search finds the rest, the long tail included.
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
@@ -79,9 +79,10 @@ flowchart LR
 5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
    6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
-6. **Put it on Solana.** The first approval registers the world to your wallet with Unchart's own program, which
+6. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
    proves on chain that the world's seed came from your signature, and keeps today's reading as its first moment;
-   then "on Solana" shows next to your seal. Every later freeze adds a moment. Unchart pays the fees.
+   then "on Solana" shows next to your seal. Every **Save today** after that adds a dated moment. Unchart pays the
+   fees. Sign again on another phone and Unchart finds the registration on chain.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
@@ -152,7 +153,7 @@ Two signatures in Unchart's life, both shown by the wallet before you approve:
 | When | What the wallet shows | Standard |
 |---|---|---|
 | Painting your world | The fixed message below, as plain text | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
-| Freezing a moment | A devnet transaction with two instructions: the Ed25519 check and Unchart's `freeze`. No transfer, and the fee payer is Unchart's sponsor | [MWA `sign_transactions`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
+| Registering the world or saving today (the program's `freeze`) | A devnet transaction with two instructions: the Ed25519 check and Unchart's `freeze`. No transfer, and the fee payer is Unchart's sponsor | [MWA `sign_transactions`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
 
 ```text
 Unchart
@@ -183,7 +184,7 @@ the same few upstream calls. What the app does with each field:
 | CoinGecko field | Where you see it |
 |---|---|
 | `price_change_percentage_24h_in_currency` | Light, color and sun height; the words "Sunny · BTC is up 1.9% today" |
-| `price_change_percentage_1h_in_currency` | Rain, when the last hour moved fast |
+| `price_change_percentage_1h_in_currency` | Rain, when the last hour moved 1.5% or more |
 | `sparkline_in_7d` | The farthest ridge: the Worker averages the week into 56 points (0 to 1) and the shader draws them as mountains |
 | `price_change_percentage_7d_in_currency` | "The far mountains are BTC's last 7 days (+8.2%)" and the token picker |
 | `image` | The coin's icon in the panel and the token picker |

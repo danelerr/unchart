@@ -112,7 +112,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (seekerFor == address || store.seekerFresh(address)) return
         seekerFor = address
         viewModelScope.launch {
-            val identity = SeekerClient.identity(address) ?: return@launch
+            val identity = SeekerClient.identity(address)
+            if (identity == null) {
+                // Couldn't reach it: let the next opening of the app try again.
+                if (seekerFor == address) seekerFor = null
+                return@launch
+            }
             if (_uiState.value.address != address) return@launch
             store.keepSeeker(address, identity)
             Widgets.refresh(getApplication())
@@ -130,7 +135,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         marketJob = viewModelScope.launch {
             _uiState.update { it.copy(refreshing = true) }
             val requested = store.coinId
-            val coin = MarketClient.current(store, MARKET_TTL_MS, force || _uiState.value.offline)
+            // Only a tap on Refresh skips the wait between tries; coming back to the app while offline respects it.
+            val coin = MarketClient.current(store, MARKET_TTL_MS, force)
             if (coin != null && store.accept(coin)) {
                 _uiState.update { it.copy(coin = coin, offline = false, refreshing = false) }
                 Widgets.refresh(getApplication())
@@ -242,8 +248,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             store.registered = false
             _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true, signature = signature, registered = false) }
             loadSeeker(address)
+            recoverRegistration(address)
             Widgets.refresh(getApplication())
         }
+    }
+
+    /** A world registered from another phone, or before a reinstall, is still registered: ask the chain. */
+    private fun recoverRegistration(address: String) = viewModelScope.launch {
+        if (FreezeClient.isRegistered(address) != true || _uiState.value.address != address) return@launch
+        store.registered = true
+        _uiState.update { it.copy(registered = true) }
+    }
+
+    /** No Solana wallet on this phone: say so plainly instead of the wallet adapter's error. */
+    fun noWallet() = _uiState.update {
+        it.copy(message = "No Solana wallet on this phone. Install Phantom or Solflare (a Seeker has Seed Vault built in), then tap Paint mine again.")
     }
 
     /** Freezes the moment on Solana: the wallet signs, Unchart's sponsor pays, the program keeps it. */
