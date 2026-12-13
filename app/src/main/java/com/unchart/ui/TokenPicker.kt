@@ -68,6 +68,8 @@ fun LiquidTokenList(
     dark: Boolean,
     fg: Color,
     onChoose: (Coin) -> Unit,
+    /** Display names by CoinGecko id (the person's list). */
+    names: Map<String, String> = emptyMap(),
 ) {
     val count = tokens.size
     if (count == 0) return
@@ -123,6 +125,7 @@ fun LiquidTokenList(
             tokens.forEachIndexed { i, coin ->
                 TokenRow(
                     coin = coin,
+                    name = names[coin.id] ?: TOKENS.find { it.id == coin.id }?.name ?: coin.symbol,
                     emphasized = i == under,
                     fg = fg,
                     modifier = Modifier.semantics(mergeDescendants = true) {
@@ -170,8 +173,7 @@ fun LiquidTokenList(
 }
 
 @Composable
-private fun TokenRow(coin: Coin, emphasized: Boolean, fg: Color, modifier: Modifier = Modifier) {
-    val name = TOKENS.find { it.id == coin.id }?.name ?: coin.symbol
+private fun TokenRow(coin: Coin, name: String, emphasized: Boolean, fg: Color, modifier: Modifier = Modifier) {
     val weight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal
     Row(modifier.fillMaxWidth().height(RowHeight).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         CoinIcon(coin.image, 24.dp)

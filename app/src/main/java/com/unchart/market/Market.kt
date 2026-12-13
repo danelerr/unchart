@@ -36,6 +36,9 @@ data class Token(val id: String, val name: String)
 /** A token found by name or symbol on CoinGecko. */
 data class SearchHit(val id: String, val symbol: String, val name: String, val rank: Int?, val thumb: String?)
 
+/** How many tokens the person's list holds. */
+const val MAX_TOKENS = 10
+
 val TOKENS = listOf(
     Token("solana", "Solana"),
     Token("seeker", "Seeker"),

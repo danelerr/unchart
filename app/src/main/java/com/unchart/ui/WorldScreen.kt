@@ -89,6 +89,8 @@ fun WorldScreen(
     onShowSettings: () -> Unit,
     onCloseSettings: () -> Unit,
     onTheme: (com.unchart.world.Theme) -> Unit,
+    onAddToken: (com.unchart.market.SearchHit) -> Unit,
+    onRemoveToken: (String) -> Unit,
 ) {
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
@@ -319,7 +321,7 @@ fun WorldScreen(
             }
         }) { _, progress ->
             TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
-                onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched)
+                onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched, onAdd = onAddToken, onRemove = onRemoveToken)
         }
         Presence(if (state.askingFreeze) Unit else null) { _, progress ->
             FreezeSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onFreeze, onCancelFreeze)

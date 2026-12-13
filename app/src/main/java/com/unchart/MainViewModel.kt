@@ -71,6 +71,8 @@ data class UiState(
     val theme: com.unchart.world.Theme = com.unchart.world.Theme.System,
     /** The settings sheet is open. */
     val showingSettings: Boolean = false,
+    /** The person's list of tokens in the picker (ids and names). */
+    val myTokens: List<com.unchart.market.Token> = TOKENS,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -120,7 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Authorization alone does not prove a world was signed (the user can decline step two).
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
-        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens) }
         refreshMarket()
     }
 
@@ -162,8 +164,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The six tokens of the picker, plus the one you follow if you found it with search. */
-    private fun pickerIds() = (listOfNotNull(store.coinId.takeIf { id -> TOKENS.none { it.id == id } }) + TOKENS.map { it.id }).distinct()
+    /** The person's list of tokens, plus the one they follow if it isn't in it. */
+    private fun pickerIds(): List<String> {
+        val mine = store.myTokens
+        return (listOfNotNull(store.coinId.takeIf { id -> mine.none { it.id == id } }) + mine.map { it.id }).distinct()
+    }
+
+    /** Adds a token found with search to the list (at the top), with its market reading. */
+    fun addToken(hit: com.unchart.market.SearchHit) {
+        val mine = store.myTokens
+        if (mine.any { it.id == hit.id }) return
+        if (mine.size >= com.unchart.market.MAX_TOKENS) {
+            _uiState.update { it.copy(message = "Your list holds ${com.unchart.market.MAX_TOKENS} tokens. Remove one to add ${hit.symbol}.") }
+            return
+        }
+        val list = listOf(com.unchart.market.Token(hit.id, hit.name)) + mine
+        store.myTokens = list
+        _uiState.update { it.copy(myTokens = list, message = null) }
+        viewModelScope.launch {
+            val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull() ?: return@launch
+            _uiState.update { it.copy(tokens = listOf(coin) + it.tokens.filter { t -> t.id != coin.id }) }
+        }
+    }
+
+    /** Takes a token out of the list. The one being followed stays at the top of the picker while it's followed. */
+    fun removeToken(id: String) {
+        val list = store.myTokens.filter { it.id != id }
+        store.myTokens = list
+        _uiState.update { state ->
+            state.copy(myTokens = list, tokens = state.tokens.filter { it.id != id || it.id == store.coinId })
+        }
+    }
 
     fun openTokens() {
         chooseJob?.cancel()
@@ -214,6 +245,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _uiState.update { it.copy(searching = false, tokens = (listOf(coin) + it.tokens.filter { t -> t.id != coin.id })) }
+            // Following a token found with search also keeps it in the list, if there's room.
+            val mine = store.myTokens
+            if (mine.none { it.id == hit.id } && mine.size < com.unchart.market.MAX_TOKENS) {
+                val list = listOf(com.unchart.market.Token(hit.id, hit.name)) + mine
+                store.myTokens = list
+                _uiState.update { it.copy(myTokens = list) }
+            }
             follow(coin)
         }
     }
@@ -392,7 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tokenJob?.cancel()
         seekerFor = null
         store.clear()
-        _uiState.update { UiState(theme = store.theme) }
+        _uiState.update { UiState(theme = store.theme, myTokens = store.myTokens) }
         widgetsChanged = true
         refreshMarket(force = true)
     }

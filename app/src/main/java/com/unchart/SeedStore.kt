@@ -108,6 +108,24 @@ class SeedStore(context: Context, name: String = "unchart") {
         get() = com.unchart.world.Theme.entries.getOrElse(prefs.getInt(KEY_THEME, 0)) { com.unchart.world.Theme.System }
         set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()
 
+    /**
+     * The tokens in the person's list, newest first (at most [com.unchart.market.MAX_TOKENS]). Starts with Unchart's six; kept on
+     * sign-out, like the theme. Stored as JSON pairs of CoinGecko id and name.
+     */
+    var myTokens: List<com.unchart.market.Token>
+        get() {
+            val raw = prefs.getString(KEY_MY_TOKENS, null) ?: return com.unchart.market.TOKENS
+            return runCatching {
+                val array = org.json.JSONArray(raw)
+                (0 until array.length()).map { i -> array.getJSONArray(i).let { com.unchart.market.Token(it.getString(0), it.getString(1)) } }
+            }.getOrDefault(com.unchart.market.TOKENS)
+        }
+        set(value) {
+            val array = org.json.JSONArray()
+            value.take(com.unchart.market.MAX_TOKENS).forEach { array.put(org.json.JSONArray().put(it.id).put(it.name)) }
+            prefs.edit().putString(KEY_MY_TOKENS, array.toString()).apply()
+        }
+
     /** Whether the first-run story has been told on this phone. */
     var storySeen: Boolean
         get() = prefs.getBoolean(KEY_STORY, false)
@@ -132,7 +150,9 @@ class SeedStore(context: Context, name: String = "unchart") {
         val keepCoin = coinId
         val keepStory = storySeen
         val keepTheme = theme
-        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).putInt(KEY_THEME, keepTheme.ordinal).apply()
+        val keepTokens = prefs.getString(KEY_MY_TOKENS, null)
+        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).putInt(KEY_THEME, keepTheme.ordinal)
+            .putString(KEY_MY_TOKENS, keepTokens).apply()
     }
 
     /**
@@ -152,6 +172,7 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_MOOD = "mood"
         const val KEY_COIN_PRICE_EXACT = "coin_price_exact"
         const val KEY_THEME = "theme"
+        const val KEY_MY_TOKENS = "my_tokens"
         const val KEY_COIN_ID = "coin_id"
         const val KEY_COIN_SYMBOL = "coin_symbol"
         const val KEY_COIN_PRICE = "coin_price"

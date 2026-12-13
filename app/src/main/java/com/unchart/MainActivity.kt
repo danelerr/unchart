@@ -140,6 +140,8 @@ class MainActivity : ComponentActivity() {
                         onShowSettings = viewModel::showSettings,
                         onCloseSettings = viewModel::closeSettings,
                         onTheme = viewModel::setTheme,
+                        onAddToken = viewModel::addToken,
+                        onRemoveToken = viewModel::removeToken,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

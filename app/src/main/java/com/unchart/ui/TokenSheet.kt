@@ -1,5 +1,7 @@
 package com.unchart.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,10 +47,18 @@ internal fun TokenSheet(
     onClose: () -> Unit,
     onSearch: (String) -> Unit,
     onChooseSearched: (com.unchart.market.SearchHit) -> Unit,
+    onAdd: (com.unchart.market.SearchHit) -> Unit,
+    onRemove: (String) -> Unit,
 ) {
+    var editing by remember { mutableStateOf(false) }
+    val names = remember(state.myTokens) { state.myTokens.associate { it.id to it.name } }
     GlassSheet(backdrop, dark, progress, closeLabel = "Close", onClose = onClose, horizontalPadding = 10.dp, sheetBackdrop = sheetBackdrop) { sheetBackdrop ->
         Column(Modifier.padding(horizontal = 14.dp)) {
-            Text("Follow a token", style = TextStyle(fontFamily = Fraunces, fontSize = 28.sp, color = fg))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Follow a token", Modifier.weight(1f), style = TextStyle(fontFamily = Fraunces, fontSize = 28.sp, color = fg))
+                if (state.search.isBlank()) GlassChip(if (editing) "Done" else "Edit", sheetBackdrop, { editing = !editing }, dark = dark,
+                    onClickLabel = if (editing) "Stop editing your list" else "Edit your list")
+            }
             Text(
                 "Its market sets your weather. The first number is the 24-hour change.",
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
@@ -57,7 +67,7 @@ internal fun TokenSheet(
             SearchField(state.search, fg, onSearch)
         }
         if (state.search.isNotBlank()) {
-            SearchResults(state, fg, onChooseSearched)
+            SearchResults(state, fg, onChooseSearched, onAdd, sheetBackdrop, dark)
             Credit(fg)
             return@GlassSheet
         }
@@ -69,13 +79,32 @@ internal fun TokenSheet(
                 Text("Reading the market…", modifier = Modifier.padding(vertical = 16.dp), style = TextStyle(fontFamily = PlexMono, fontSize = 13.sp, color = fg))
             }
         }
-        LiquidTokenList(
+        if (editing) {
+            // Your list: take tokens out here; search adds them. The one you follow stays while you follow it.
+            Column(Modifier.padding(horizontal = 14.dp)) {
+                Text("Up to ${com.unchart.market.MAX_TOKENS} tokens. Search above to add one.", Modifier.padding(bottom = 6.dp),
+                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.75f)))
+                state.tokens.forEach { coin ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CoinIcon(coin.image, 24.dp)
+                        Text(coin.symbol, Modifier.padding(start = 12.dp).width(64.dp), maxLines = 1, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, color = fg))
+                        Text(names[coin.id] ?: coin.symbol, Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.78f)))
+                        if (coin.id == state.coin?.id) {
+                            Text("Following", style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.75f)))
+                        } else {
+                            GlassChip("Remove", sheetBackdrop, { onRemove(coin.id) }, dark = dark, onClickLabel = "Remove ${coin.symbol} from your list")
+                        }
+                    }
+                }
+            }
+        } else LiquidTokenList(
             tokens = state.tokens,
             selectedId = state.coin?.id,
             sheetBackdrop = sheetBackdrop,
             dark = dark,
             fg = fg,
             onChoose = onChoose,
+            names = names,
         )
         Credit(fg)
     }
@@ -112,7 +141,14 @@ internal fun SearchField(value: String, fg: Color, onChange: (String) -> Unit) {
 }
 
 @Composable
-internal fun SearchResults(state: UiState, fg: Color, onChoose: (com.unchart.market.SearchHit) -> Unit) {
+internal fun SearchResults(
+    state: UiState,
+    fg: Color,
+    onChoose: (com.unchart.market.SearchHit) -> Unit,
+    onAdd: (com.unchart.market.SearchHit) -> Unit,
+    backdrop: Backdrop,
+    dark: Boolean,
+) {
     Column(Modifier.padding(horizontal = 14.dp)) {
         when {
             state.searching && state.results.isEmpty() -> Body("Searching CoinGecko…", fg)
@@ -126,7 +162,11 @@ internal fun SearchResults(state: UiState, fg: Color, onChoose: (com.unchart.mar
                 CoinIcon(hit.thumb, 24.dp)
                 Text(hit.symbol, Modifier.padding(start = 12.dp).width(82.dp), maxLines = 1, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, color = fg))
                 Text(hit.name, Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.78f)))
-                hit.rank?.let { Text("#$it", style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg.copy(alpha = 0.7f))) }
+                hit.rank?.let { Text("#$it", Modifier.padding(end = 8.dp), style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg.copy(alpha = 0.7f))) }
+                // Add to the list without following it (tapping the row follows it, and adds it too).
+                val inList = state.myTokens.any { it.id == hit.id }
+                GlassChip(if (inList) "Added" else "Add", backdrop, { onAdd(hit) }, dark = dark, enabled = !inList,
+                    onClickLabel = "Add ${hit.symbol} to your list")
             }
         }
     }
