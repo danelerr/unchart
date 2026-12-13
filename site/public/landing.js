@@ -18,7 +18,9 @@
   var lineEl = document.getElementById("line");
   var wordSun = document.getElementById("word-sun");
 
-  var state = { token: null, coins: {}, suns: {} };
+  // sample: which of eight wallets' paintings (rendered by the app, art/weather/); whatIf: a previewed 24 h change.
+  var state = { token: null, coins: {}, suns: {}, sample: 0, whatIf: null };
+  var SAMPLES = 8;
   var images = {}, greys = {}, frame = 0;
   // What the phone shows now.
   var scene = null, animating = false, pending = 0;
@@ -43,13 +45,13 @@
   function pct(x) { return (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%"; }
 
   function load(mood) {
-    var key = mood;
+    var key = state.sample + "-" + mood;
     if (!images[key]) {
       images[key] = new Promise(function (resolve, reject) {
         var img = new Image();
         img.onload = function () { resolve(img); };
         img.onerror = reject;
-        img.src = "/art/hero-" + mood.toLowerCase() + ".webp";
+        img.src = "/art/weather/" + key + ".webp";
       });
     }
     return images[key];
@@ -89,14 +91,19 @@
 
   function show(animate) {
     var coin = state.coins[state.token];
-    var mood = coin ? moodOf(coin.change24h) : "Clear";
-    var key = mood;
+    // A "what if" preview replaces the real change, and says so.
+    var change = state.whatIf !== null ? state.whatIf : coin ? coin.change24h : null;
+    var mood = change !== null ? moodOf(change) : "Clear";
+    var key = state.sample + "-" + mood;
     var m = MOODS[mood];
     moodEl.textContent = m.label;
-    lineEl.textContent = coin ? coin.symbol + " " + pct(coin.change24h) + " · 24h" : "Sample · market offline";
+    lineEl.textContent = state.whatIf !== null
+      ? "What if " + (coin ? coin.symbol : "it") + " " + (state.whatIf < 0 ? "fell" : "rose") + " 2%"
+      : coin ? coin.symbol + " " + pct(coin.change24h) + " · 24h" : "Sample · market offline";
+    change = change === null ? 0 : change;
     wordSun.style.background = m.sun;
     window.dispatchEvent(new CustomEvent("unchart:weather", { detail: m.sun }));
-    var warm = coin ? Math.max(-1, Math.min(1, Math.sign(coin.change24h) * Math.sqrt(Math.abs(coin.change24h) / 4))) : 0;
+    var warm = Math.max(-1, Math.min(1, Math.sign(change) * Math.sqrt(Math.abs(change) / 4)));
 
     load(mood).then(function (img) {
       cancelAnimationFrame(frame);
@@ -135,7 +142,7 @@
         }
       })(start);
     });
-    // Warm the cache for the other weathers.
+    // Warm the cache for the other weathers of this painting.
     Object.keys(MOODS).forEach(load);
   }
 
@@ -148,12 +155,28 @@
     b.type = "button"; b.className = "token"; b.dataset.id = t[0];
     b.innerHTML = t[1] + "<small>…</small>";
     b.setAttribute("aria-pressed", "false");
-    b.addEventListener("click", function () { state.token = t[0]; press(tokensEl, b); show(true); });
+    b.addEventListener("click", function () { state.token = t[0]; state.whatIf = null; press(tokensEl, b); press(whatIfEl, whatIfEl.children[1]); show(true); });
     tokensEl.appendChild(b);
   });
   document.getElementById("replay").addEventListener("click", function () { show(true); });
 
-  var suns = fetch("/art/suns.json").then(function (r) { return r.json(); }).then(function (s) { state.suns = s; }).catch(function () {});
+  // What if the token fell or rose 2% today: the same painting on another day, like the app's preview.
+  var whatIfEl = document.getElementById("whatif");
+  Array.prototype.forEach.call(whatIfEl.children, function (b) {
+    b.addEventListener("click", function () {
+      state.whatIf = b.dataset.change === "" ? null : Number(b.dataset.change);
+      press(whatIfEl, b);
+      show(true);
+    });
+  });
+
+  // Another wallet's painting under the same market: every signature paints its own world.
+  document.getElementById("another").addEventListener("click", function () {
+    state.sample = (state.sample + 1) % SAMPLES;
+    show(true);
+  });
+
+  var suns = fetch("/art/weather/suns.json").then(function (r) { return r.json(); }).then(function (s) { state.suns = s; }).catch(function () {});
   var market = fetch(WORKER + TOKENS.map(function (t) { return t[0]; }).join(","))
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (body) {
@@ -174,6 +197,6 @@
     .catch(function () {});
   // Never an empty phone: a calm day right away, then the live weather comes back from the sun.
   var shown = false;
-  load("Clear").then(function (img) { if (!shown) { scene = { img: img, key: "Clear" }; redraw(); } });
+  load("Clear").then(function (img) { if (!shown) { scene = { img: img, key: "0-Clear" }; redraw(); } });
   Promise.all([suns, market]).then(function () { shown = true; show(true); });
 })();

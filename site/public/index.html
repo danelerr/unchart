@@ -7,7 +7,12 @@
 <meta name="description" content="Personalize your Solana Seeker with a living watercolor wallpaper and widgets. Your token's day sets the weather, its week draws the mountains, and every time you look, the color comes back. Powered by CoinGecko.">
 <meta property="og:title" content="Unchart · The market, without the chart">
 <meta property="og:description" content="A living watercolor for your Seeker. Your token sets its weather; your wallet makes it one of a kind.">
-<meta property="og:image" content="https://unchart.parmelia.workers.dev/art/hero-valley-bloom.webp">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://unchart.parmelia.workers.dev/">
+<meta property="og:image" content="https://unchart.parmelia.workers.dev/art/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#F3F2EE">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,12 +145,32 @@
   footer { border-top: 1px solid var(--line); }
   footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 30px; padding-top: 26px; padding-bottom: 40px; font-size: 13px; color: var(--muted); }
 
+  .skip { position: absolute; left: -9999px; top: 8px; z-index: 50; padding: 10px 14px; background: var(--ink); color: #fff; font: 500 13px var(--mono); }
+  .skip:focus { left: 12px; }
+  .whatif { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 6px; }
+  .whatif .token { text-align: center; }
+  .nights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); max-width: 740px; }
+  .nights figure { margin: 0; border-right: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
+  .nights figure:last-child { border-right: 0; }
+  .nights img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 10%; }
+  .nights figcaption { padding: 16px 20px 20px; color: var(--muted); font-size: 14px; }
+  .nights figcaption b { display: block; color: var(--ink); font: 800 22px/1 var(--display); text-transform: uppercase; margin-bottom: 6px; }
+  .faq { border: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
+  .faq details:last-child { border-bottom: 0; }
+  .faq summary { cursor: pointer; padding: 18px 22px; font: 700 17px/1.3 var(--display); list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; font: 500 18px var(--mono); color: var(--muted); }
+  .faq details[open] summary::after { content: "−"; }
+  .faq details p { margin: 0; padding: 0 22px 20px; color: var(--muted); font-size: 14px; max-width: 62em; }
+
   @media (max-width: 960px) {
     .hero .wrap { grid-template-columns: minmax(0, 1fr); min-height: auto; padding-top: 32px; }
     .stage { flex-direction: column; align-items: center; gap: 18px; padding-right: 0; }
     .try { position: relative; left: auto; bottom: auto; width: min(380px, 100%); }
     .bar nav { display: none; }
-    .weathers, .also { grid-template-columns: minmax(0, 1fr); }
+    .weathers, .also, .nights { grid-template-columns: minmax(0, 1fr); }
+    .nights figure { border-right: 0; border-bottom: 1px solid var(--line); }
     .weather, .also p { border-right: 0; border-bottom: 1px solid var(--line); }
     .worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -155,17 +180,18 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <div class="wrap">
     <a class="word" href="/" aria-label="Unchart home">UNCHART<i aria-hidden="true" id="word-sun"></i></a>
     <nav aria-label="Sections">
-      <a href="#read">How it reads</a><a href="#yours">Yours alone</a><a href="#seeker">On your Seeker</a><a href="#hood">Under the hood</a>
+      <a href="#read">How it reads</a><a href="#yours">Yours alone</a><a href="#seeker">On your Seeker</a><a href="#faq">Questions</a>
     </nav>
     <a class="chip" href="/unchart.apk" download>Download APK ↓</a>
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero" aria-label="Unchart">
     <div class="wrap">
       <div>
@@ -189,8 +215,15 @@
           <span class="label">Try it · live from CoinGecko</span>
           <p class="hint">Tap a token: the phone takes its weather today.</p>
           <div class="tokens" id="tokens"></div>
-          <p class="fine" style="margin:0 0 2px">In the app, search any token CoinGecko lists.</p>
-          <div class="src"><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a><button class="replay" id="replay" type="button">Replay the color</button></div>
+          <noscript><p class="hint">Turn on JavaScript to read the live market. Meanwhile, a calm day.</p></noscript>
+          <span class="label">What if it…</span>
+          <div class="whatif" id="whatif" role="group" aria-label="Preview another day">
+            <button class="token" type="button" data-change="-2" aria-pressed="false">fell 2%</button>
+            <button class="token" type="button" data-change="" aria-pressed="true">Today</button>
+            <button class="token" type="button" data-change="2" aria-pressed="false">rose 2%</button>
+          </div>
+          <p class="hint" style="margin:0 0 4px">Sunny from +1%, foggy from −1%. In the app, follow any token CoinGecko lists.</p>
+          <div class="src"><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a><span><button class="replay" id="another" type="button">Another painting</button> · <button class="replay" id="replay" type="button">Replay</button></span></div>
         </div>
       </div>
     </div>
@@ -244,11 +277,37 @@
       <h2>Wallpaper, widgets, lock screen.</h2>
       <p class="sub">Screens from the app as it runs today, on a test wallet.</p>
       <div class="shots">
-        <figure class="shot"><div class="frame"><img src="/shots/main.webp" alt="Unchart: Sunny, JUP up 4.4% in 24 hours, the far mountains are JUP's last 7 days, the wallet's seal at the top and on the painting" loading="lazy"></div><h3>Today, in one word</h3><p>Your token's weather, and your seal at the top and on the painting.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/today.webp" alt="Unchart on a phone: Clear, SOL barely moved in 24 hours, the far mountains are its last 7 days, with glass buttons to ask why, set the wallpaper, add widgets and register the world" loading="lazy"></div><h3>Today, in one word</h3><p>Your token's weather, and your seal at the top and on the painting.</p></figure>
         <figure class="shot"><div class="frame"><img src="/shots/world.webp" alt="Your world: the seal, the traits the signature picked, Register my world, Switch wallet and Sign out" loading="lazy"></div><h3>Your world</h3><p>What your signature picked, in words. Register it on Solana, switch wallets or sign out.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/explain.webp" alt="Why am I seeing this: the reason in words, and numbered marks on the sun, the far mountains with the dotted 7-day line, and the seal" loading="lazy"></div><h3>Why am I seeing this?</h3><p>The reason in words, from CoinGecko's numbers. The sun is today, the far mountains are the last 7 days, the seal is you.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/tokens.webp" alt="Follow a token: SOL, SKR, JUP, BONK, WIF and BTC with their 24 hour and 7 day changes, and a search box for any token on CoinGecko" loading="lazy"></div><h3>Any token</h3><p>Six to start with, and search for any token CoinGecko lists.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/week.webp" alt="Why am I seeing this: the reason in words over the painting, the dotted 7-day line on the far mountains, and what-if previews" loading="lazy"></div><h3>Why am I seeing this?</h3><p>The reason in words, from CoinGecko's numbers. The sun is today, the far mountains are the last 7 days, the seal is you.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/tokens.webp" alt="Follow a token: SOL, SKR, JUP, BONK, WIF and BTC with their 24 hour and 7 day changes, and a search box for any token on CoinGecko" loading="lazy"></div><h3>Your tokens</h3><p>Start with six, add any token CoinGecko lists, take out the ones you don't want.</p></figure>
         <figure class="shot"><div class="frame"><img src="/shots/home.webp" alt="Home screen with the Unchart wallpaper and the Window widget: Sunny, JUP plus 4.4% in 24 hours, with the seal" loading="lazy"></div><h3>Home and lock screen</h3><p>The live wallpaper and the Window widget, with CoinGecko and the time of the reading.</p></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="night">
+    <div class="wrap">
+      <span class="label">Day and night</span>
+      <h2>Same world, under the moon.</h2>
+      <p class="lede" style="max-width:44em">Unchart follows your phone's dark mode, or keeps the light you like from Settings: Day, Night or System. Every palette has its own night, and the market reads the same: a bright moon with an aurora when your token is up, a clouded one when it's down.</p>
+      <div class="nights">
+        <figure><img src="/art/day.webp" alt="A coast at day: an orange sun over sea stacks" loading="lazy"><figcaption><b>Day</b>Your token rose today: a high, warm sun.</figcaption></figure>
+        <figure><img src="/art/night.webp" alt="The same coast at night: a pale moon, an aurora and the same sea stacks" loading="lazy"><figcaption><b>Night</b>The same day, after dark: a bright moon and an aurora.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <span class="label">Questions</span>
+      <h2>Behind the painting.</h2>
+      <div class="faq">
+        <details><summary>Do I need a Seeker or a wallet?</summary><p>Any Android 13+ phone can look around the sample paintings. To paint yours, connect a Solana wallet through Mobile Wallet Adapter (Seed Vault, Phantom, Solflare) and sign one line of text; it moves no funds. On a Seeker, your .skr name signs the painting and Genesis holders get a gold rim around the sun.</p></details>
+        <details><summary>Why do two phones look different?</summary><p>Each wallet's signature picks the palette and its tint, the land, the mountains, the sky, the brushwork and the seal. Two wallets following the same token share the weather, never the painting. Sign again with the same wallet on any phone and the same world comes back.</p></details>
+        <details><summary>How does the market change the art?</summary><p>Prices come from CoinGecko. Up 1% or more in 24 hours brings the sun; down 1% or more brings fog; in between, a clear day. It rains on foggy days and when the last hour moved 1.5% or more. The farthest mountains are the token's last 7 days. "Why am I seeing this?" says it in words, and "What if" previews another day.</p></details>
+        <details><summary>Does the wallpaper drain the battery?</summary><p>No. The watercolor is painted once on the GPU and reused; the wallpaper draws nothing while it's hidden or still. The color comes back only after the screen has been off for a while or when the weather changes, and it stays still in Battery Saver or when the phone runs hot.</p></details>
+        <details><summary>What goes on Solana?</summary><p>Only if you want it. "Register my world" asks your wallet to approve one devnet transaction: Unchart's program checks your signature and records your wallet, your world's seed and today's reading. "Save today" adds a dated reading. Unchart pays the fee. <a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet">See the program</a>.</p></details>
       </div>
     </div>
   </section>
@@ -281,11 +340,11 @@
 
 <footer>
   <div class="wrap">
-    <span>Unchart · built for the Seeker Mobile Apps track of Long Tail</span>
+    <span>Unchart by Daniel Cueto · built for the Seeker Mobile Apps track of Long Tail</span>
     <span><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a> · for display, not financial advice · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span>
   </div>
 </footer>
 <script src="/particles.js?v=2026121302"></script>
-<script src="/landing.js?v=2026121303"></script>
+<script src="/landing.js?v=2026121304"></script>
 </body>
 </html>
