@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,27 +170,32 @@ fun WorldScreen(
     // turn into pigment. The same world seen again (opening the app, a "what if" preview): the color comes back from
     // the sun, as on the wallpaper. Both are drawn over the stored painting, never by repainting it.
     val develop = remember { Animatable(1f) }
-    // The squares for a new token. Set to 0 in the same frame the world takes the token (when the sheet has left), so
-    // the finished painting never flashes before them; read only while drawing.
+    // New data on the same screen (another token, day or night) arrives as a mosaic. The old painting breaks into
+    // squares first (cheap: an effect over the stored painting), then the new one is painted under that mosaic: the
+    // moment the GPU spends painting it (~0.4 s on a POCO X3 NFC) shows squares, never a frozen old world. Then the
+    // watercolor washes over it. [swap]: 1 = the painting, SWAP_START = the full mosaic. Read only while drawing.
     var swap by remember { mutableFloatStateOf(1f) }
-    // Day to night (or back): the same world, repainted from squares of pigment, like a new token, once the settings
-    // sheet has left. Under the sheet's glass the repaint and the mosaic cost about twice as much (POCO X3 NFC:
-    // ~470 ms to paint, ~23 ms of GPU a frame), so the choice shows in the sheet and the world changes after it.
+    val transitions = rememberCoroutineScope()
+    suspend fun breakIntoSquares() {
+        if (swap > SWAP_START) animate(swap, SWAP_START, animationSpec = tween(260, easing = LinearEasing)) { value, _ -> swap = value }
+    }
+    // Day or night chosen in Settings changes once the sheet has left (under its glass the repaint and the mosaic cost
+    // about twice as much); a change of the phone's dark mode changes it right away.
     var settingsOnScreen by remember { mutableStateOf(false) }
     LaunchedEffect(state.showingSettings) { if (state.showingSettings) settingsOnScreen = true }
     LaunchedEffect(wantNight, settingsOnScreen) {
         if (wantNight == night || settingsOnScreen) return@LaunchedEffect
+        breakIntoSquares()
         swap = SWAP_START
         night = wantNight
-        animate(SWAP_START, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
     }
     val shownMood = state.preview?.let { MarketWeather.mood(it) } ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
     val reading = Triple(dna, shownCoin?.id, state.preview)
-    LaunchedEffect(reading) {
+    LaunchedEffect(reading, night) {
         if (state.justPainted) return@LaunchedEffect
         if (swap < 1f) {
             develop.snapTo(1f)
-            animate(SWAP_START, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
+            animate(swap, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
         } else {
             develop.snapTo(0f)
             develop.animateTo(1f, tween((Develop.seconds(shownMood) * 1000).toInt(), easing = FastOutSlowInEasing))
@@ -304,8 +310,13 @@ fun WorldScreen(
             ExplainOverlay(state, dna, shown, horizon, sealed = signed, night = night, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
         }
         Presence(if (state.choosingToken) Unit else null, onGone = {
-            if (held?.id != state.coin?.id) swap = SWAP_START
-            held = null
+            transitions.launch {
+                if (held?.id != state.coin?.id) {
+                    breakIntoSquares()
+                    swap = SWAP_START
+                }
+                held = null
+            }
         }) { _, progress ->
             TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
                 onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched)
