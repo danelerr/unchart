@@ -13,7 +13,45 @@ data class Palette(
     /** Ridge colors from the farthest layer to the nearest one. */
     val layers: List<Int>,
     val night: Boolean = false,
-)
+) {
+    /** The same family of colors turned around the color wheel by [degrees]: each signature gets its own tint. */
+    fun shifted(degrees: Float) = copy(
+        skyTop = rotateHue(skyTop, degrees),
+        skyHorizon = rotateHue(skyHorizon, degrees),
+        layers = layers.map { rotateHue(it, degrees) },
+    )
+}
+
+/** Rotates the hue of an ARGB color, keeping its saturation and brightness (plain HSV, no Android classes). */
+fun rotateHue(argb: Int, degrees: Float): Int {
+    val r = (argb shr 16 and 0xFF) / 255f
+    val g = (argb shr 8 and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val d = max - min
+    var h = when {
+        d == 0f -> 0f
+        max == r -> 60f * (((g - b) / d) % 6f)
+        max == g -> 60f * ((b - r) / d + 2f)
+        else -> 60f * ((r - g) / d + 4f)
+    }
+    h = ((h + degrees) % 360f + 360f) % 360f
+    val s = if (max == 0f) 0f else d / max
+    val c = max * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = max - c
+    val (r1, g1, b1) = when ((h / 60f).toInt()) {
+        0 -> Triple(c, x, 0f)
+        1 -> Triple(x, c, 0f)
+        2 -> Triple(0f, c, x)
+        3 -> Triple(0f, x, c)
+        4 -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    fun ch(v: Float) = ((v + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (argb and 0xFF000000.toInt()) or (ch(r1) shl 16) or (ch(g1) shl 8) or ch(b1)
+}
 
 val PALETTES = listOf(
     Palette("Lavender dusk", 0xFFE6D3E2.toInt(), 0xFFF4DCCD.toInt(),
@@ -37,11 +75,8 @@ val PALETTES = listOf(
 /** One ridge line: where it sits, how tall it gets, how often it waves, and its noise offset. */
 data class Ridge(val base: Float, val amplitude: Float, val frequency: Float, val offset: Float)
 
-/**
- * Compositions of the same world. Each keeps the signature's palette, ridge shapes, sun and noise: a scene changes
- * how the land is laid out, never whose world it is. The signature picks the first one.
- */
-enum class Scene(val title: String) {
+/** The land a signature paints: a valley, a coast or dunes. A trait of the world, never a choice. */
+enum class Land(val title: String) {
     Valley("Valley"), Coast("Coast"), Dunes("Dunes")
 }
 
@@ -55,13 +90,20 @@ data class WorldDna(
     val clouds: Float,
     val noiseX: Float,
     val noiseY: Float,
-    val scene: Scene = Scene.Valley,
+    val land: Land = Land.Valley,
+    /** How far the signature turned the palette around the color wheel. */
+    val tint: Float = 0f,
 ) {
-    /** The same world laid out as another scene. Palette, shapes and sun stay the signature's. */
-    fun styled(style: Scene): WorldDna = if (scene == style) this else copy(scene = style, water = waterFor(style, seed))
-
-    /** The first scene of this world, chosen by its signature. */
-    val ownScene: Scene get() = sceneOf(seed)
+    /**
+     * The wallet's seal: 8 by 8 squares, mirrored left to right like a stamp, read from 32 bits of the seed. It is
+     * pressed on the painting in red ink, the way painters sign with a seal. Row by row, true = ink.
+     */
+    val seal: BooleanArray get() = BooleanArray(64) { i ->
+        val row = i / 8
+        val col = (i % 8).let { if (it < 4) it else 7 - it }
+        val bit = row * 4 + col
+        (seed[27 + bit / 8].toInt() shr (bit % 8) and 1) == 1
+    }
 
     val seedHex: String get() = seed.joinToString("") { "%02x".format(it) }
 
@@ -108,33 +150,35 @@ data class WorldDna(
                 Ridge(range(10, 0.34f, 0.40f), range(11, 0.03f, 0.06f), range(12, 2.2f, 4.5f), range(13, 0f, 97f)),
                 Ridge(range(14, 0.24f, 0.30f), range(15, 0.025f, 0.05f), range(16, 2f, 4f), range(17, 0f, 97f)),
             )
-            val scene = sceneOf(seed)
+            val land = landOf(seed)
+            val tint = range(26, -28f, 28f)
             return WorldDna(
                 seed = seed,
-                palette = PALETTES[(seed[0].toInt() and 0xFF) % PALETTES.size],
+                palette = PALETTES[(seed[0].toInt() and 0xFF) % PALETTES.size].shifted(tint),
                 layerCount = 3 + (seed[1].toInt() and 0x01),
                 ridges = ridges,
                 sunX = range(18, 0.22f, 0.78f),
-                water = waterFor(scene, seed),
+                water = waterFor(land, seed),
                 clouds = range(22, 0.3f, 1f),
                 noiseX = range(20, 0f, 50f),
                 noiseY = range(21, 0f, 50f),
-                scene = scene,
+                land = land,
+                tint = tint,
             )
         }
 
-        private fun sceneOf(seed: ByteArray) = Scene.entries[(seed[25].toInt() and 0xFF) % Scene.entries.size]
+        private fun landOf(seed: ByteArray) = Land.entries[(seed[25].toInt() and 0xFF) % Land.entries.size]
 
         /** A valley has a lake one time in three; a coast always has the sea; dunes never have water. */
-        private fun waterFor(scene: Scene, seed: ByteArray) = when (scene) {
-            Scene.Valley -> (seed[19].toInt() and 0xFF) < 90
-            Scene.Coast -> true
-            Scene.Dunes -> false
+        private fun waterFor(land: Land, seed: ByteArray) = when (land) {
+            Land.Valley -> (seed[19].toInt() and 0xFF) < 90
+            Land.Coast -> true
+            Land.Dunes -> false
         }
 
         fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
     }
 
-    override fun equals(other: Any?) = other is WorldDna && scene == other.scene && seed.contentEquals(other.seed)
-    override fun hashCode() = seed.contentHashCode() * 31 + scene.ordinal
+    override fun equals(other: Any?) = other is WorldDna && seed.contentEquals(other.seed)
+    override fun hashCode() = seed.contentHashCode()
 }

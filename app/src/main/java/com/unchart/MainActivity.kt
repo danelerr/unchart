@@ -89,10 +89,13 @@ class MainActivity : ComponentActivity() {
                         onAddWidget = ::pinWidget,
                         onPaint = { viewModel.paint(this) },
                         onPreview = viewModel::preview,
-                        onScene = viewModel::chooseScene,
                         onRefresh = { viewModel.refreshMarket(force = true) },
                         onStorySkip = viewModel::skipStory,
                         onHowItWorks = viewModel::startStory,
+                        onSearch = viewModel::searchTokens,
+                        onChooseSearched = { hit -> viewModel.chooseSearched(hit) },
+                        onShowWorld = viewModel::showWorld,
+                        onCloseWorld = viewModel::closeWorld,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

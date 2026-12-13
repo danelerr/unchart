@@ -49,6 +49,8 @@ fun WorldCanvas(
     develop: () -> Float = { 1f },
     /** -1 for a falling token, 1 for a rising one: the warmth of the wash's edge. */
     warmth: Float = 0f,
+    /** Painted from a wallet's signature: press that wallet's seal on it. */
+    sealed: Boolean = false,
 ) {
     val painter = remember { WorldPainter() }
     val brush = remember(painter) { ShaderBrush(painter.shader) }
@@ -83,7 +85,7 @@ fun WorldCanvas(
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawBehind {
-                    painter.update(dna, weather, size.width, size.height, time.floatValue, reveal, genesis, horizon)
+                    painter.update(dna, weather, size.width, size.height, time.floatValue, reveal, genesis, horizon, sealed)
                     drawRect(brush)
                 },
         )

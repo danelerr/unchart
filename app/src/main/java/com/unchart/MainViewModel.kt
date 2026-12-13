@@ -23,7 +23,6 @@ import com.unchart.market.TOKENS
 import com.unchart.widget.Widgets
 import kotlinx.coroutines.Job
 import com.unchart.world.Mood
-import com.unchart.world.Scene
 import com.unchart.world.WorldDna
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +55,16 @@ data class UiState(
     val showingGuide: Boolean = false,
     /** True right after a new world is painted, so the screen plays the reveal once. */
     val justPainted: Boolean = false,
+    /** The wallet's signature, right after signing: the intro draws its 64 bytes before they become the world. */
+    val signature: ByteArray? = null,
+    /** The card that shows what the signature made: shown once after signing, and from the wallet's seal. */
+    val showingWorld: Boolean = false,
+    /** The world is registered on Solana (its first moment frozen with the seed proof). */
+    val registered: Boolean = false,
+    /** Searching CoinGecko from the token sheet. */
+    val search: String = "",
+    val results: List<com.unchart.market.SearchHit> = emptyList(),
+    val searching: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -93,7 +102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Authorization alone does not prove a world was signed (the user can decline step two).
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
-        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered) }
         refreshMarket()
     }
 
@@ -129,16 +138,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The six tokens of the picker, plus the one you follow if you found it with search. */
+    private fun pickerIds() = (listOfNotNull(store.coinId.takeIf { id -> TOKENS.none { it.id == id } }) + TOKENS.map { it.id }).distinct()
+
     fun openTokens() {
+        val ids = pickerIds()
         val cached = _uiState.value.tokens
-        val recent = cached.isNotEmpty() && System.currentTimeMillis() - cached.first().fetchedAt in 0 until MARKET_TTL_MS
-        _uiState.update { it.copy(choosingToken = true, tokens = if (recent) cached else emptyList(), tokenError = false) }
+        val recent = cached.map { it.id } == ids && System.currentTimeMillis() - cached.first().fetchedAt in 0 until MARKET_TTL_MS
+        _uiState.update { it.copy(choosingToken = true, tokens = if (recent) cached else emptyList(), tokenError = false, search = "", results = emptyList()) }
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.launch {
-            val readings = runCatching { MarketClient.fetch(TOKENS.map { it.id }) }.getOrNull().orEmpty()
-            val coins = TOKENS.mapNotNull { t -> readings.find { it.id == t.id } }
+            val readings = runCatching { MarketClient.fetch(ids) }.getOrNull().orEmpty()
+            val coins = ids.mapNotNull { id -> readings.find { it.id == id } }
             _uiState.update { it.copy(tokens = coins, tokenError = coins.isEmpty()) }
         }
+    }
+
+    private var searchJob: Job? = null
+
+    /** Searches CoinGecko as the user types, a moment after the last key. */
+    fun searchTokens(query: String) {
+        _uiState.update { it.copy(search = query, searching = query.isNotBlank()) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _uiState.update { it.copy(results = emptyList(), searching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(300)
+            val hits = runCatching { MarketClient.search(query) }.getOrNull()
+            _uiState.update { it.copy(results = hits.orEmpty(), searching = false, tokenError = hits == null) }
+        }
+    }
+
+    /** Follows a token found with search: reads its market, then it sets the weather like any other. */
+    fun chooseSearched(hit: com.unchart.market.SearchHit) = viewModelScope.launch {
+        _uiState.update { it.copy(searching = true) }
+        val coin = runCatching { MarketClient.fetch(listOf(hit.id)) }.getOrNull()?.firstOrNull()
+        if (coin == null) {
+            _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
+            return@launch
+        }
+        _uiState.update { it.copy(searching = false, tokens = (listOf(coin) + it.tokens.filter { t -> t.id != coin.id })) }
+        chooseToken(coin)
     }
 
     fun closeTokens() = _uiState.update { it.copy(choosingToken = false) }
@@ -149,13 +191,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.accept(coin, selected = true)
         _uiState.update { it.copy(coin = store.coin, choosingToken = false, preview = null,
             offline = false, refreshing = false, message = null) }
-        viewModelScope.launch { Widgets.refresh(getApplication()) }
-    }
-
-    fun chooseScene(scene: Scene) {
-        val dna = _uiState.value.dna ?: return
-        store.scene = scene
-        _uiState.update { it.copy(dna = dna.styled(scene), justPainted = false) }
         viewModelScope.launch { Widgets.refresh(getApplication()) }
     }
 
@@ -170,9 +205,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 account to signMessages(listOf(account), listOf(WorldDna.SIGN_MESSAGE.encodeToByteArray())).single()
             }
             val signature = WorldDna.signatureFrom(signed)
-            val dna = WorldDna.fromSignature(signature).let { d -> store.scene?.let(d::styled) ?: d }
+            val dna = WorldDna.fromSignature(signature)
             store.save(dna, address, demoIndex = null, signature = signature)
-            _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true) }
+            store.registered = false
+            _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true, signature = signature, registered = false) }
             loadSeeker(address)
             Widgets.refresh(getApplication())
         }
@@ -198,7 +234,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val frozen = FreezeClient.freeze(address, signature, coin, MarketWeather.mood(coin)) { tx ->
                 seekerConnect.signTransactions(host, listOf(tx)).single()
             }
-            _uiState.update { it.copy(frozen = frozen) }
+            store.registered = true
+            _uiState.update { it.copy(frozen = frozen, registered = true) }
         } catch (e: SeekerConnectException) {
             _uiState.update { it.copy(message = "The wallet didn't sign (${e.code}).") }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -225,9 +262,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun preview(mood: Mood?) = _uiState.update { it.copy(preview = mood) }
 
+    /** After the reveal: a signed world shows what the signature made; a sample goes straight to the explanation. */
     fun revealDone() {
-        if (!_uiState.value.justPainted) return
-        _uiState.update { it.copy(justPainted = false) }
+        val state = _uiState.value
+        if (!state.justPainted) return
+        val signed = state.demoIndex == null && state.address != null
+        _uiState.update { it.copy(justPainted = false, showingWorld = signed) }
+        if (!signed && !store.storySeen) startStory()
+    }
+
+    fun showWorld() = _uiState.update { it.copy(showingWorld = true) }
+
+    fun closeWorld() {
+        _uiState.update { it.copy(showingWorld = false, signature = null) }
         if (!store.storySeen) startStory()
     }
 

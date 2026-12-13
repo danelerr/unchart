@@ -61,6 +61,8 @@ private data class WidgetWorld(
     val mood: Mood,
     val coin: Coin?,
     val seeker: SeekerIdentity?,
+    /** Painted from a wallet's signature, so it carries that wallet's seal. */
+    val signed: Boolean,
 ) {
     val onGround get() = Color(0xFFFFFAF4)
 
@@ -75,20 +77,21 @@ private data class WidgetWorld(
                 mood = coin?.let(MarketWeather::mood) ?: store.mood,
                 coin = coin,
                 seeker = store.seeker.takeIf { saved?.demoIndex == null },
+                signed = saved != null && saved.demoIndex == null,
             )
         }
     }
 }
 
 @Composable
-private fun worldImage(context: Context, world: WidgetWorld, size: DpSize): ImageProvider {
+private fun worldImage(context: Context, world: WidgetWorld, size: DpSize, sealed: Boolean = false): ImageProvider {
     val density = context.resources.displayMetrics.density
     // Keep the bitmap under the RemoteViews memory budget: watercolor stays soft at this size.
     val scale = min(1f, 720f / (maxOf(size.width.value, size.height.value) * density))
     val w = (size.width.value * density * scale).roundToInt().coerceAtLeast(64)
     val h = (size.height.value * density * scale).roundToInt().coerceAtLeast(64)
-    val bitmap = remember(world, w, h) {
-        WorldSnapshot.render(world.dna, world.weather, w, h, genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon)
+    val bitmap = remember(world, w, h, sealed) {
+        WorldSnapshot.render(world.dna, world.weather, w, h, genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = sealed)
     }
     return ImageProvider(bitmap)
 }
@@ -114,7 +117,7 @@ class WindowWidget : GlanceAppWidget() {
                 GlanceModifier.fillMaxSize().cornerRadius(24.dp).clickable(actionStartActivity<MainActivity>()),
             ) {
                 Image(
-                    provider = worldImage(context, world, size),
+                    provider = worldImage(context, world, size, sealed = world.signed),
                     contentDescription = "Your Unchart world, ${world.mood.label}",
                     contentScale = ContentScale.Crop,
                     modifier = GlanceModifier.fillMaxSize(),

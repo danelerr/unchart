@@ -4,7 +4,6 @@ import android.content.Context
 import com.unchart.chain.SeekerIdentity
 import com.unchart.market.Coin
 import com.unchart.world.Mood
-import com.unchart.world.Scene
 import com.unchart.world.WorldDna
 
 /**
@@ -14,29 +13,22 @@ import com.unchart.world.WorldDna
 class SeedStore(context: Context, name: String = "unchart") {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
-    /** Saves a world. A different world starts in the scene its own signature chose. */
     fun save(dna: WorldDna, address: String?, demoIndex: Int?, signature: ByteArray? = null) {
-        val edit = prefs.edit()
-        if (prefs.getString(KEY_SEED, null) != dna.seedHex) edit.remove(KEY_SCENE)
-        edit.putString(KEY_SEED, dna.seedHex)
+        prefs.edit()
+            .remove(KEY_SCENE) // scenes were a choice in an earlier build; the land is now the signature's
+            .putString(KEY_SEED, dna.seedHex)
             .putString(KEY_SIGNATURE, signature?.joinToString("") { "%02x".format(it) })
             .putString(KEY_ADDRESS, address)
             .putInt(KEY_DEMO, demoIndex ?: -1)
             .apply()
     }
 
-    /** The scene the user picked for this world, or null to keep the one its signature chose. */
-    var scene: Scene?
-        get() = Scene.entries.find { it.name == prefs.getString(KEY_SCENE, null) }
-        set(value) = prefs.edit().putString(KEY_SCENE, value?.name).apply()
-
     fun load(): Saved? {
         val hex = prefs.getString(KEY_SEED, null) ?: return null
         val seed = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         if (seed.size != 32) return null
         val demo = prefs.getInt(KEY_DEMO, -1).takeIf { it >= 0 }
-        val dna = WorldDna.fromSeed(seed)
-        return Saved(scene?.let(dna::styled) ?: dna, prefs.getString(KEY_ADDRESS, null), demo)
+        return Saved(WorldDna.fromSeed(seed), prefs.getString(KEY_ADDRESS, null), demo)
     }
 
     /** The weather the user is looking at. Until market data arrives, it is the preview they picked. */
@@ -99,6 +91,11 @@ class SeedStore(context: Context, name: String = "unchart") {
         }
 
     /** Whether the first-run story has been told on this phone. */
+    /** The world was registered on Solana (its first moment frozen with the seed proof). */
+    var registered: Boolean
+        get() = prefs.getBoolean(KEY_REGISTERED, false)
+        set(value) = prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
+
     var storySeen: Boolean
         get() = prefs.getBoolean(KEY_STORY, false)
         set(value) = prefs.edit().putBoolean(KEY_STORY, value).apply()
@@ -155,5 +152,6 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_SKR_CHECKED = "skr_checked"
         const val KEY_GENESIS = "genesis"
         const val KEY_SCENE = "scene"
+        const val KEY_REGISTERED = "registered"
     }
 }

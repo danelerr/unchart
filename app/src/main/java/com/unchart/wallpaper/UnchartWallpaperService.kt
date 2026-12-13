@@ -61,6 +61,7 @@ class UnchartWallpaperService : WallpaperService() {
             fontVariationSettings = "'wght' 300, 'opsz' 48"
         }
         private var seeker: com.unchart.chain.SeekerIdentity? = null
+        private var signed = false
         private val choreographer = Choreographer.getInstance()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -123,6 +124,7 @@ class UnchartWallpaperService : WallpaperService() {
             val previous = dna
             dna = saved?.dna ?: WorldDna.demo(0)
             seeker = store.seeker.takeIf { saved?.demoIndex == null }
+            signed = saved != null && saved.demoIndex == null
             val coin = store.coin
             if (previous.palette != dna.palette) notifyColorsChanged()
             paintReading(coin)
@@ -165,9 +167,9 @@ class UnchartWallpaperService : WallpaperService() {
         /** The finished painting for this surface, painted again only when something in it changed. */
         private fun painting(width: Int, height: Int): Shader {
             val genesis = seeker?.isGenesis == true
-            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, width, height)
+            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, signed, width, height)
             paintingShader?.takeIf { key == paintingKey }?.let { return it }
-            painter.update(dna, to, width.toFloat(), height.toFloat(), 0f, genesis = genesis, horizon = horizon)
+            painter.update(dna, to, width.toFloat(), height.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed)
             val picture = Picture()
             picture.beginRecording(width, height).drawPaint(paintPaint)
             picture.endRecording()

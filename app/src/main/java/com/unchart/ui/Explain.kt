@@ -1,0 +1,291 @@
+package com.unchart.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import com.unchart.UiState
+import com.unchart.market.MarketWeather
+import com.unchart.world.Develop
+import com.unchart.world.Land
+import com.unchart.world.Mood
+import com.unchart.world.Weather
+import com.unchart.world.WorldDna
+import com.unchart.world.sealCenter
+import com.unchart.world.sealSize
+import kotlin.math.roundToInt
+
+/** The vermilion of the seal, the same as the shader's. */
+val Vermilion = Color(0xFFC2332A)
+
+private fun phase(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+private fun smooth(x: Float) = x * x * (3f - 2f * x)
+
+/**
+ * Right after signing: the signature's 64 bytes appear as squares of ink (that is what a signature is: data only
+ * this wallet can make), they turn into the wallet's seal, the seal flies to its place on the painting, and the
+ * world is painted underneath. The squares are the brand's "pixels to pigment".
+ */
+@Composable
+fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
+    val t = progress()
+    val seal = dna.seal
+    val paperAlpha = 1f - smooth(phase(t, 0.62f, 0.9f))
+    val caption = when {
+        t < 0.36f -> "Your signature" to "64 bytes only your wallet can make"
+        t < 0.62f -> "becomes your seal" to "stamped on everything Unchart paints for you"
+        else -> "and paints a world" to "no other wallet has this one"
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Paper.copy(alpha = paperAlpha))
+            val grid = w * 0.62f
+            val startCell = grid / 8f
+            val (sx, sy) = sealCenter(w, h)
+            val endSide = sealSize(w) * 0.72f
+            val fly = smooth(phase(t, 0.6f, 0.86f))
+            val side = lerp(grid, endSide, fly)
+            val cx = lerp(w / 2f, sx, fly)
+            val cy = lerp(h * 0.42f, sy, fly)
+            val cell = side / 8f
+            val toSeal = smooth(phase(t, 0.36f, 0.6f))
+            val fade = 1f - smooth(phase(t, 0.86f, 0.98f))
+            for (i in 0 until 64) {
+                val appear = smooth(phase(t, 0.02f + i / 64f * 0.26f, 0.08f + i / 64f * 0.26f))
+                if (appear <= 0f) continue
+                val byte = (signature.getOrElse(i) { 0 }.toInt() and 0xFF) / 255f
+                val ink = lerp(0.12f + 0.78f * byte, if (seal[i]) 0.95f else 0.05f, toSeal)
+                val color = lerp(Ink, Vermilion, toSeal).copy(alpha = ink * appear * fade)
+                val gap = cell * lerp(0.14f, 0.1f, toSeal)
+                val x = cx - side / 2f + (i % 8) * cell
+                val y = cy - side / 2f + (i / 8) * cell
+                val grow = lerp(0.6f, 1f, appear)
+                val s = (cell - gap) * grow
+                drawRect(color, Offset(x + (cell - s) / 2f, y + (cell - s) / 2f), Size(s, s))
+            }
+            if (toSeal > 0f) {
+                val frame = side * 1.12f
+                drawRect(
+                    Vermilion.copy(alpha = 0.9f * toSeal * fade),
+                    Offset(cx - frame / 2f, cy - frame / 2f), Size(frame, frame),
+                    style = Stroke(width = frame * 0.05f),
+                )
+            }
+        }
+        val textAlpha = 1f - smooth(phase(t, 0.84f, 0.97f))
+        if (textAlpha > 0f) {
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.TopCenter).offset { IntOffset(0, (h * 0.42f + w * 0.36f).roundToInt()) }
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(caption.first, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = Ink.copy(alpha = textAlpha), textAlign = TextAlign.Center))
+                Text(caption.second, Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = Ink.copy(alpha = 0.8f * textAlpha), textAlign = TextAlign.Center))
+            }
+        }
+    }
+}
+
+/** The wallet's seal, drawn small for cards: a frame and the 8x8 squares. */
+@Composable
+fun SealMark(dna: WorldDna, size: Dp, modifier: Modifier = Modifier) {
+    val bits = dna.seal
+    Canvas(modifier.size(size)) {
+        val side = this.size.minDimension
+        drawRect(Vermilion, style = Stroke(width = side * 0.07f))
+        val inner = side * 0.72f
+        val origin = (side - inner) / 2f
+        val cell = inner / 8f
+        for (i in 0 until 64) if (bits[i]) {
+            drawRect(Vermilion, Offset(origin + (i % 8) * cell + cell * 0.07f, origin + (i / 8) * cell + cell * 0.07f), Size(cell * 0.86f, cell * 0.86f))
+        }
+    }
+}
+
+/** What the signature decided, in words. */
+fun traits(dna: WorldDna): List<Pair<String, String>> {
+    val tint = dna.tint.roundToInt()
+    val land = when (dna.land) {
+        Land.Valley -> if (dna.water) "A valley with a lake" else "A valley"
+        Land.Coast -> "A coast by the sea"
+        Land.Dunes -> "Dunes"
+    }
+    val sun = when {
+        dna.sunX < 0.4f -> "Rises on the left"
+        dna.sunX > 0.6f -> "Rises on the right"
+        else -> "Rises in the middle"
+    }
+    return listOf(
+        "Colors" to "${dna.palette.name}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
+        "Land" to land,
+        "Mountains" to "${dna.layerCount} ridges, shaped by your bytes",
+        "Sun" to sun,
+        "Seal" to "8×8, from your signature",
+    )
+}
+
+/**
+ * "What am I seeing?": labels drawn on the painting itself, pointing at what each part means. The far ridge gets a
+ * dotted line that traces the token's last 7 days, from "7 days ago" to "now".
+ */
+@Composable
+fun ExplainOverlay(
+    state: UiState,
+    dna: WorldDna,
+    weather: Weather,
+    horizon: FloatArray?,
+    live: Mood,
+    sealed: Boolean,
+    onPreview: (Mood?) -> Unit,
+    onClose: () -> Unit,
+) {
+    val coin = state.coin
+    val mood = state.preview ?: live
+    val symbol = coin?.symbol ?: "Your token"
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.copy(alpha = 0.18f))) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val (sunX, sunY) = Develop.sunPixels(dna, weather, w, h)
+        val ridge = horizon?.takeIf { it.size == 56 }?.let { week -> ridgePoints(dna, week, w, h) }
+        val (sealX, sealY) = sealCenter(w, h)
+
+        val markerR = with(density) { 13.dp.toPx() }
+        // Numbered marks on the painting; what they mean is listed below, so labels never cover each other.
+        val sunMark = Offset((sunX + w * 0.09f).coerceAtMost(w - markerR * 2), (sunY - w * 0.07f).coerceAtLeast(markerR * 4))
+        val ridgeMark = ridge?.maxByOrNull { -it.y }?.let { Offset(it.x.coerceIn(markerR * 2, w - markerR * 2), it.y - markerR * 2.2f) }
+        val sealMark = Offset(sealX - sealSize(w) / 2f - markerR * 1.8f, sealY)
+        Canvas(Modifier.fillMaxSize()) {
+            val line = Paper.copy(alpha = 0.95f)
+            // The week, traced on the ridge.
+            ridge?.let { pts ->
+                for (i in 0 until pts.size - 1) {
+                    drawLine(line, pts[i], pts[i + 1], strokeWidth = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)))
+                }
+                drawCircle(line, 5.dp.toPx(), pts.first())
+                drawCircle(line, 6.dp.toPx(), pts.last())
+            }
+            drawCircle(line, 4.dp.toPx(), Offset(sunX, sunY), style = Stroke(2.dp.toPx()))
+            drawLine(line, Offset(sunX, sunY), sunMark, strokeWidth = 1.5.dp.toPx())
+            val marks = listOfNotNull(sunMark, ridgeMark, sealMark.takeIf { sealed })
+            marks.forEach { drawCircle(Ink.copy(alpha = 0.85f), markerR, it); drawCircle(line, markerR, it, style = Stroke(1.5.dp.toPx())) }
+        }
+        fun at(x: Float, y: Float) = IntOffset(x.roundToInt(), y.roundToInt())
+        val half = with(density) { 7.dp.toPx() }
+        Text("1", Modifier.offset { at(sunMark.x - half * 0.6f, sunMark.y - half * 1.2f) }, style = markStyle)
+        ridgeMark?.let { Text("2", Modifier.offset { at(it.x - half * 0.6f, it.y - half * 1.2f) }, style = markStyle) }
+        if (sealed) Text("3", Modifier.offset { at(sealMark.x - half * 0.6f, sealMark.y - half * 1.2f) }, style = markStyle)
+        ridge?.let { pts ->
+            Text("7 days ago", Modifier.offset { at(pts.first().x + 8f, pts.first().y + 14f) }, style = labelStyle)
+            Text("now", Modifier.offset { at(pts.last().x - with(density) { 40.dp.toPx() }, pts.last().y + 14f) }, style = labelStyle)
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ink.copy(alpha = 0.86f))
+                .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            Legend("1", "Today: $symbol ${coin?.let(MarketWeather::change) ?: ""} in 24 hours", "A high, warm sun means it is up; a low, grey one, down. Color is the day too: vivid when up, foggy when down.")
+            if (ridge != null) Legend("2", "$symbol's last 7 days", "The far mountains are its price line, from CoinGecko.")
+            if (sealed) Legend("3", "Your wallet's seal", "Made from your signature, like a painter's seal. Only your wallet has it.")
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Mood.entries.forEach { item ->
+                    val active = item == mood
+                    TextChip(if (active) "• ${item.label}" else item.label, active) {
+                        onPreview(if (item == live && coin != null) null else item)
+                    }
+                }
+            }
+            Text(
+                when (mood) {
+                    Mood.Mist -> "Down 1% or more in 24 hours: color drains, fog rolls in."
+                    Mood.Clear -> "Within 1% either way: a calm, clear day."
+                    Mood.Bloom -> "Up 1% or more in 24 hours: color floods back, the sun climbs."
+                },
+                style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                TextChip(if (state.preview == null) "Got it" else "Back to today", true, onClose)
+            }
+        }
+    }
+}
+
+private val markStyle = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper)
+
+@Composable
+private fun Legend(number: String, title: String, body: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(number, Modifier.width(22.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
+        Column {
+            Text(title, style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
+            Text(body, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)))
+        }
+    }
+}
+
+private val labelStyle = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = Paper)
+
+@Composable
+private fun TextChip(text: String, strong: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(4.dp).background(if (strong) Paper.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = if (strong) FontWeight.Medium else FontWeight.Normal, color = Paper))
+    }
+}
+
+/**
+ * Where the far ridge is drawn, as pixels: the same mapping as the shader's horizonRidge for each land, so the dotted
+ * line sits on the painted mountains.
+ */
+fun ridgePoints(dna: WorldDna, week: FloatArray, width: Float, height: Float): List<Offset> {
+    val r = dna.ridges[0]
+    return week.indices.map { i ->
+        var y = r.base + r.amplitude * 1.25f * ((week[i] - 0.5f) * 2f)
+        y = when (dna.land) {
+            Land.Valley -> y
+            Land.Coast -> 0.47f + (y - 0.55f) * 0.55f
+            Land.Dunes -> 0.53f + (y - 0.55f) * 0.75f
+        }
+        Offset((i + 0.5f) / week.size * width, (1f - y) * height)
+    }
+}

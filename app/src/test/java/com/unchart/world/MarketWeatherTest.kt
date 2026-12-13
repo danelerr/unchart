@@ -33,17 +33,24 @@ class MarketWeatherTest {
         assertTrue(MarketWeather.isStale(coin(1.0).copy(updatedAt = 0), 100L))
     }
 
-    @Test fun everySceneKeepsTheSignaturesPaletteAndShapes() {
-        val original = WorldDna.demo(0)
-        for (style in Scene.entries) {
-            val scene = original.styled(style)
-            assertEquals(style, scene.scene)
-            assertEquals(original.seedHex, scene.seedHex)
-            assertEquals(original.palette, scene.palette)
-            assertEquals(original.ridges, scene.ridges)
-            assertEquals(original.sunX, scene.sunX)
-            assertEquals(original, scene.styled(original.ownScene))
+    @Test fun theSignatureTurnsThePaletteAndStampsASymmetricSeal() {
+        val worlds = (0 until 12).map { WorldDna.demo(it) }
+        for (w in worlds) {
+            assertTrue(w.tint in -28f..28f)
+            val seal = w.seal
+            assertEquals(64, seal.size)
+            for (row in 0 until 8) for (col in 0 until 4) assertEquals(seal[row * 8 + col], seal[row * 8 + 7 - col])
         }
-        assertEquals(Scene.entries.size, Scene.entries.map { original.styled(it) }.distinct().size)
+        // Different wallets: different seals and different tints.
+        assertEquals(worlds.size, worlds.map { it.seal.toList() }.distinct().size)
+        assertEquals(worlds.size, worlds.map { it.tint }.distinct().size)
+    }
+
+    @Test fun hueRotationKeepsGreysAndTurnsColors() {
+        val grey = 0xFF808080.toInt()
+        assertEquals(grey, rotateHue(grey, 90f))
+        val red = 0xFFFF0000.toInt()
+        assertEquals(0xFF00FF00.toInt(), rotateHue(red, 120f))
+        assertEquals(red, rotateHue(rotateHue(red, 25f), -25f))
     }
 }

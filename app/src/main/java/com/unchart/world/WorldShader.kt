@@ -30,7 +30,11 @@ uniform float uMist;
 uniform float uSat;
 uniform float uRain;
 uniform float uWater;
-uniform float uScene;
+uniform float uLand;
+uniform shader uSeal;
+uniform float uSealOn;
+uniform float2 uSealCenter;
+uniform float uSealSize;
 uniform float uCloud;
 uniform float uNight;
 uniform float uReveal;
@@ -119,7 +123,7 @@ float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, floa
     float frill = smoothstep(0.655, 0.68, b) * (1.0 - smoothstep(0.68, 0.70, b));
     c = mix(c, mix(c, float3(uPaper.rgb), 0.2), pale * 0.7);
     c *= 1.0 - 0.12 * frill;
-    if (uScene == 2.0) {
+    if (uLand == 2.0) {
         // Dunes: the crest catches the light instead of drying dark.
         c = mix(c, mix(c, float3(uPaper.rgb), 0.38), exp(-depth * 70.0));
     } else {
@@ -159,10 +163,9 @@ float3 world(float2 fragCoord) {
     float3 mistCol = mix(skyHor, paper, 0.45);
     float3 sunCol = float3(uSun.rgb);
 
-    // Scenes are layouts of the same world: the palette, the ridge shapes and the sun always come from the
-    // signature. 0 valley, 1 coast, 2 dunes.
-    bool coast = uScene == 1.0;
-    bool dunes = uScene == 2.0;
+    // The land is a trait the signature picked: 0 valley, 1 coast, 2 dunes.
+    bool coast = uLand == 1.0;
+    bool dunes = uLand == 2.0;
     bool night = uNight > 0.5;
     float pick = fract(uNoise.x * 0.713 + uNoise.y * 0.291);
     float3 col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
@@ -283,6 +286,31 @@ float3 world(float2 fragCoord) {
         col = mix(col, mistCol, smoothstep(0.93, 0.985, rn) * uRain * 0.55);
     }
 
+    if (uSealOn > 0.5) {
+        // The wallet's seal, stamped in vermilion like a painter's chop: a frame and 8x8 squares read from the
+        // signature, with uneven pressure and the paper showing through.
+        float2 lp = (fragCoord - uSealCenter) / uSealSize + 0.5;
+        if (lp.x > -0.05 && lp.x < 1.05 && lp.y > -0.05 && lp.y < 1.05) {
+            float rough = (vnoise(fc * 0.35) - 0.5) * 0.03;
+            float2 e = min(lp, 1.0 - lp) + rough;
+            float edgeD = min(e.x, e.y);
+            float frame = smoothstep(-0.005, 0.01, edgeD) * (1.0 - smoothstep(0.075, 0.09, edgeD));
+            float2 cellUv = (lp - 0.14) / 0.72;
+            float cellInk = 0.0;
+            if (cellUv.x >= 0.0 && cellUv.x < 1.0 && cellUv.y >= 0.0 && cellUv.y < 1.0) {
+                float2 cell = floor(cellUv * 8.0);
+                float bit = uSeal.eval(cell + 0.5).r;
+                float2 f = fract(cellUv * 8.0) - 0.5;
+                float inset = max(abs(f.x), abs(f.y));
+                cellInk = bit * (1.0 - smoothstep(0.40, 0.47, inset + rough * 4.0));
+            }
+            float ink = max(frame, cellInk);
+            ink *= 0.78 + 0.3 * vnoise(fc * 0.9 + 17.0) - 0.18 * step(0.82, vnoise(fc * 2.3));
+            float3 vermilion = float3(0.76, 0.20, 0.16);
+            col = mix(col, col * 0.25 + vermilion * 0.75, clamp(ink, 0.0, 1.0) * 0.92);
+        }
+    }
+
     col *= mix(0.84, 1.04, uLight);
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     col = mix(float3(luma), col, uSat);
@@ -343,13 +371,19 @@ private val PAPER = Color(0xFFF2ECE1)
  * the far ridge as the token rises. The unlock animation starts from this point.
  */
 fun sunPosition(dna: WorldDna, weather: Weather): Pair<Float, Float> {
-    val farTop = when (dna.scene) {
-        Scene.Valley -> dna.ridges[0].base + dna.ridges[0].amplitude
-        Scene.Coast -> 0.52f
-        Scene.Dunes -> 0.58f
+    val farTop = when (dna.land) {
+        Land.Valley -> dna.ridges[0].base + dna.ridges[0].amplitude
+        Land.Coast -> 0.52f
+        Land.Dunes -> 0.58f
     }
     return dna.sunX to farTop + (0.92f - farTop) * weather.sunHeight
 }
+
+/** Where the wallet's seal is pressed, in pixels: on the right, above the middle, like a painter's chop. */
+fun sealCenter(width: Float, height: Float): Pair<Float, Float> = width * 0.855f to height * 0.535f
+
+/** The seal's side, in pixels. */
+fun sealSize(width: Float): Float = width * 0.088f
 
 /** Keeps one RuntimeShader and feeds it a world, a weather, the week's horizon and the clock. */
 class WorldPainter {
@@ -357,9 +391,25 @@ class WorldPainter {
     private val horizonBitmap = android.graphics.Bitmap.createBitmap(56, 1, android.graphics.Bitmap.Config.ARGB_8888)
     private var horizonShown: FloatArray? = null
 
+    private val sealBitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+    private var sealShown: WorldDna? = null
+
     init {
         horizonBitmap.eraseColor(android.graphics.Color.rgb(128, 128, 128))
         shader.setInputShader("uHorizon", horizonShader())
+        sealBitmap.eraseColor(android.graphics.Color.BLACK)
+        shader.setInputShader("uSeal", sealShader())
+    }
+
+    private fun sealShader() = android.graphics.BitmapShader(sealBitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        .apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_NEAREST }
+
+    private fun setSeal(dna: WorldDna, sealed: Boolean) {
+        if (!sealed || dna == sealShown) return
+        val bits = dna.seal
+        sealBitmap.setPixels(IntArray(64) { if (bits[it]) android.graphics.Color.WHITE else android.graphics.Color.BLACK }, 0, 8, 0, 0, 8, 8)
+        sealShown = dna
+        shader.setInputShader("uSeal", sealShader())
     }
 
     private fun horizonShader() = android.graphics.BitmapShader(horizonBitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
@@ -373,7 +423,8 @@ class WorldPainter {
         shader.setInputShader("uHorizon", horizonShader())
     }
 
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false, horizon: FloatArray? = null) {
+    /** [sealed]: the world was painted from a wallet's signature, so it carries that wallet's seal. */
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false) {
         setHorizon(horizon)
         val s = shader
         s.setFloatUniform("iResolution", width, height)
@@ -383,10 +434,15 @@ class WorldPainter {
         }
         s.setFloatUniform("uLayers", dna.layerCount.toFloat())
 
-        s.setFloatUniform("uScene", dna.scene.ordinal.toFloat())
+        s.setFloatUniform("uLand", dna.land.ordinal.toFloat())
+        setSeal(dna, sealed)
+        val (sealX, sealY) = sealCenter(width, height)
+        s.setFloatUniform("uSealOn", if (sealed) 1f else 0f)
+        s.setFloatUniform("uSealCenter", sealX, sealY)
+        s.setFloatUniform("uSealSize", sealSize(width))
         val (sunX, sunY) = sunPosition(dna, weather)
         s.setFloatUniform("uSunPos", sunX, sunY)
-        s.setFloatUniform("uSunR", weather.sunRadius * if (dna.scene == Scene.Dunes) 1.3f else 1.09f)
+        s.setFloatUniform("uSunR", weather.sunRadius * if (dna.land == Land.Dunes) 1.3f else 1.09f)
         s.setFloatUniform("uLight", weather.light)
         s.setFloatUniform("uMist", weather.mist)
         s.setFloatUniform("uSat", weather.saturation)

@@ -33,6 +33,9 @@ data class Coin(
 /** Tokens a user can pick to set the weather. Ids are CoinGecko coin ids. */
 data class Token(val id: String, val name: String)
 
+/** A token found by name or symbol on CoinGecko. */
+data class SearchHit(val id: String, val symbol: String, val name: String, val rank: Int?, val thumb: String?)
+
 val TOKENS = listOf(
     Token("solana", "Solana"),
     Token("seeker", "Seeker"),
@@ -85,8 +88,33 @@ object MarketClient {
     private fun timestamp(value: String) =
         runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
 
+    // Any token CoinGecko lists can be followed, not only the six in the picker.
     private fun valid(coin: Coin): Boolean = coin.price.isFinite() && coin.price > 0 &&
-        coin.change24h.isFinite() && coin.symbol.isNotBlank() && TOKENS.any { it.id == coin.id }
+        coin.change24h.isFinite() && coin.symbol.isNotBlank() && coin.id.isNotBlank()
+
+    /**
+     * Any token on CoinGecko, the long tail included, through the Worker (which holds the key). Falls back to
+     * CoinGecko's public search. https://docs.coingecko.com/reference/search-data
+     */
+    suspend fun search(query: String): List<SearchHit> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val body = runCatching { get("${BuildConfig.WEATHER_URL}/search?q=$q") }.getOrNull()
+        if (body != null) {
+            val coins = JSONObject(body).getJSONArray("coins")
+            (0 until coins.length()).map { i ->
+                val c = coins.getJSONObject(i)
+                SearchHit(c.getString("id"), c.getString("symbol"), c.getString("name"),
+                    c.optInt("rank").takeIf { c.has("rank") && !c.isNull("rank") }, c.optString("thumb").takeIf { it.startsWith("https://") })
+            }
+        } else {
+            val coins = JSONObject(get("https://api.coingecko.com/api/v3/search?query=$q")).getJSONArray("coins")
+            (0 until minOf(coins.length(), 12)).map { i ->
+                val c = coins.getJSONObject(i)
+                SearchHit(c.getString("id"), c.getString("symbol").uppercase(), c.getString("name"),
+                    c.optInt("market_cap_rank").takeIf { !c.isNull("market_cap_rank") }, c.optString("thumb").takeIf { it.startsWith("https://") })
+            }
+        }
+    }
 
     private fun fromProxy(ids: String): List<Coin> {
         val body = get("${BuildConfig.WEATHER_URL}/weather?ids=$ids")
