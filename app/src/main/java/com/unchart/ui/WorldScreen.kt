@@ -92,7 +92,10 @@ fun WorldScreen(
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
     // Day or night is the person's choice (their phone's dark mode, or Settings), never the signature's.
-    val night = state.theme.night(isSystemInDarkTheme())
+    val wantNight = state.theme.night(isSystemInDarkTheme())
+    // The night shown: it follows [wantNight] in the frame the squares start (below), so the new painting never
+    // appears finished before them.
+    var night by remember { mutableStateOf(wantNight) }
     val dark = night
     val fg = if (dark) Paper else Ink
     val view = androidx.compose.ui.platform.LocalView.current
@@ -169,6 +172,17 @@ fun WorldScreen(
     // The squares for a new token. Set to 0 in the same frame the world takes the token (when the sheet has left), so
     // the finished painting never flashes before them; read only while drawing.
     var swap by remember { mutableFloatStateOf(1f) }
+    // Day to night (or back): the same world, repainted from squares of pigment, like a new token, once the settings
+    // sheet has left. Under the sheet's glass the repaint and the mosaic cost about twice as much (POCO X3 NFC:
+    // ~470 ms to paint, ~23 ms of GPU a frame), so the choice shows in the sheet and the world changes after it.
+    var settingsOnScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.showingSettings) { if (state.showingSettings) settingsOnScreen = true }
+    LaunchedEffect(wantNight, settingsOnScreen) {
+        if (wantNight == night || settingsOnScreen) return@LaunchedEffect
+        swap = SWAP_START
+        night = wantNight
+        animate(SWAP_START, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
+    }
     val shownMood = state.preview?.let { MarketWeather.mood(it) } ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
     val reading = Triple(dna, shownCoin?.id, state.preview)
     LaunchedEffect(reading) {
@@ -184,7 +198,7 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { minOf(reveal.value, swap) }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { reveal.value }, swap = { swap }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
                 develop = { develop.value }, warmth = state.preview?.let { MarketWeather.score(it) } ?: shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed, night = night)
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
@@ -313,7 +327,7 @@ fun WorldScreen(
                 }
             }
         }
-        Presence(if (state.showingSettings) Unit else null) { _, progress ->
+        Presence(if (state.showingSettings) Unit else null, onGone = { settingsOnScreen = false }) { _, progress ->
             SettingsSheet(state.theme, backdrop, sheetBackdrop, dark, progress, onTheme, onCloseSettings)
         }
         // Last, above everything: the signature becoming the seal and the world.

@@ -50,8 +50,10 @@ fun WorldCanvas(
     dna: WorldDna,
     weather: Weather,
     modifier: Modifier = Modifier,
-    /** 0 = blank paper, 1 = fully painted. Read only while drawing. */
+    /** A new world: 0 = blank paper, 1 = fully painted. Read only while drawing. */
     reveal: () -> Float = { 1f },
+    /** New data on the same screen (a token, day or night): 0 = a mosaic of the new painting, 1 = the painting. */
+    swap: () -> Float = { 1f },
     genesis: Boolean = false,
     horizon: FloatArray? = null,
     /** How far the color has come back, from 0 (grey) to 1 (the painting). Read only while drawing. */
@@ -99,10 +101,15 @@ fun WorldCanvas(
                     scaleX = w / sw.toFloat()
                     scaleY = h / sh.toFloat()
                     val shown = reveal()
+                    val swapping = swap()
                     val progress = develop()
                     renderEffect = when {
                         shown < 1f -> {
                             revealer.uniforms(size.width, size.height, shown)
+                            RenderEffect.createRuntimeShaderEffect(revealer.shader, "image").asComposeRenderEffect()
+                        }
+                        swapping < 1f -> {
+                            revealer.uniforms(size.width, size.height, swapping, mosaic = true)
                             RenderEffect.createRuntimeShaderEffect(revealer.shader, "image").asComposeRenderEffect()
                         }
                         progress < 1f -> {

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +60,7 @@ import com.unchart.world.Theme
 @Composable
 internal fun SettingsButton(backdrop: Backdrop, dark: Boolean, onClick: () -> Unit) {
     val ink = if (dark) Paper else Ink
-    LiquidButton(onClick, backdrop, Modifier.size(44.dp), dark = dark, height = 44.dp, tint = 0.30f, onClickLabel = "Settings") {
+    LiquidButton(onClick, backdrop, Modifier.size(44.dp).semantics { contentDescription = "Settings" }, dark = dark, height = 44.dp, tint = 0.30f, onClickLabel = "Open settings") {
         Canvas(Modifier.size(18.dp)) {
             val stroke = 1.6.dp.toPx()
             val w = size.width

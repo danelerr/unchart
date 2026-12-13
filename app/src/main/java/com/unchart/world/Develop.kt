@@ -115,6 +115,9 @@ const val REVEAL_SHADER = """
 uniform shader image;
 uniform float2 iResolution;
 uniform float uReveal;
+// 0: a new world, from blank paper. 1: the same screen taking new data (a token, day or night): the new painting
+// starts as a mosaic of its own colors, never as a blank page, and the watercolor washes over it.
+uniform float uMosaic;
 layout(color) uniform half4 uPaper;
 
 float hash12(float2 p) {
@@ -151,6 +154,11 @@ half4 main(float2 fragCoord) {
     float3 ink = float3(0.17, 0.15, 0.19);
     float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
     float3 col = mix(float3(uPaper.rgb), squareCol, square);
+    if (uMosaic > 0.5) {
+        // Every cell a tile of the new painting's color, with a hairline of shade between tiles.
+        float tile = 1.0 - smoothstep(0.44, 0.5, edge);
+        col = cellCol * mix(0.86, 1.0, tile);
+    }
     col = mix(col, painted, wash);
     return half4(half3(col), 1.0);
 }
@@ -164,9 +172,13 @@ class Reveal {
         shader.setColorUniform("uPaper", android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
     }
 
-    /** @param progress 0 = blank paper, 1 = the painting. */
-    fun uniforms(width: Float, height: Float, progress: Float) {
+    /**
+     * @param progress 0 = blank paper (or the full mosaic), 1 = the painting.
+     * @param mosaic the same screen taking new data: start from a mosaic of the new painting, not from paper.
+     */
+    fun uniforms(width: Float, height: Float, progress: Float, mosaic: Boolean = false) {
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uReveal", progress)
+        shader.setFloatUniform("uMosaic", if (mosaic) 1f else 0f)
     }
 }

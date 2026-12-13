@@ -52,7 +52,12 @@ fun WelcomeScreen(
     onTheme: (com.unchart.world.Theme) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
-    val night = state.theme.night(isSystemInDarkTheme())
+    // Day or night changes once the settings sheet has left, not under its glass (see WorldScreen).
+    val wantNight = state.theme.night(isSystemInDarkTheme())
+    var night by remember { mutableStateOf(wantNight) }
+    var settingsOnScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.showingSettings) { if (state.showingSettings) settingsOnScreen = true }
+    LaunchedEffect(wantNight, settingsOnScreen) { if (!settingsOnScreen) night = wantNight }
     val top = if (night) Paper else Ink
     val world = remember { WorldDna.demo(0) }
     var signing by remember { mutableStateOf(false) }
@@ -87,7 +92,7 @@ fun WelcomeScreen(
         if (signing) WalletSheet(backdrop, onPaint = { signing = false; onPaint() }, onClose = { signing = false })
         BackHandler(state.showingSettings, onCloseSettings)
         val sheetBackdrop = rememberLayerBackdrop()
-        Presence(if (state.showingSettings) Unit else null) { _, progress ->
+        Presence(if (state.showingSettings) Unit else null, onGone = { settingsOnScreen = false }) { _, progress ->
             SettingsSheet(state.theme, backdrop, sheetBackdrop, night, progress, onTheme, onCloseSettings)
         }
     }
