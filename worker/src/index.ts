@@ -2,7 +2,7 @@
  * Unchart weather proxy. Keeps the CoinGecko key out of the app (a Worker secret) and caches
  * answers for a minute so every phone shares the same few upstream calls.
  *
- * CoinGecko API: https://docs.coingecko.com/reference/coins-markets
+ * CoinGecko API: https://docs.coingecko.com/reference/coins-markets · https://docs.coingecko.com/reference/search-data
  * Workers secrets: https://developers.cloudflare.com/workers/configuration/secrets/
  * Cache API: https://developers.cloudflare.com/workers/runtime-apis/cache/
  */
@@ -18,6 +18,43 @@ interface Env extends FreezeEnv {
 const COINGECKO = "https://pro-api.coingecko.com/api/v3";
 const MAX_IDS = 10;
 const CACHE_SECONDS = 60;
+const SEARCH_CACHE_SECONDS = 600;
+const MAX_RESULTS = 12;
+
+type SearchCoin = { id: string; name: string; symbol: string; market_cap_rank: number | null; thumb: string | null };
+
+/**
+ * Any token CoinGecko lists, the long tail included, for the app's token picker. Same key and caching as /weather:
+ * the key never leaves the Worker and popular queries are answered from the edge cache.
+ */
+async function search(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+	const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+	if (!/^[\p{L}\p{N} .$_-]{1,40}$/u.test(q)) return json({ error: "q must be 1 to 40 letters or digits" }, 400);
+	const cache = caches.default;
+	const cacheKey = new Request(`https://unchart-weather.cache/search/v1?q=${encodeURIComponent(q)}`);
+	const cached = await cache.match(cacheKey);
+	if (cached) return cached;
+	const upstream = await fetch(`${COINGECKO}/search?query=${encodeURIComponent(q)}`, {
+		headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_KEY },
+	});
+	if (!upstream.ok) return json({ error: "coingecko", status: upstream.status }, 502);
+	const body = (await upstream.json()) as { coins?: SearchCoin[] };
+	const response = json(
+		{
+			coins: (body.coins ?? []).slice(0, MAX_RESULTS).map((c) => ({
+				id: c.id,
+				symbol: c.symbol.toUpperCase(),
+				name: c.name,
+				rank: c.market_cap_rank,
+				thumb: c.thumb?.startsWith("https://") ? c.thumb : null,
+			})),
+		},
+		200,
+		{ "cache-control": `public, max-age=${SEARCH_CACHE_SECONDS}` },
+	);
+	ctx.waitUntil(cache.put(cacheKey, response.clone()));
+	return response;
+}
 
 type MarketRow = {
 	id: string;
@@ -59,6 +96,7 @@ export default {
 		const url = new URL(request.url);
 		if (request.method === "POST" && url.pathname === "/freeze") return submitFreeze(request, env);
 		if (request.method === "GET" && url.pathname === "/seeker") return seekerIdentity(url, env, ctx);
+		if (request.method === "GET" && url.pathname === "/search") return search(url, env, ctx);
 		if (request.method !== "GET" || url.pathname !== "/weather") {
 			return json({ error: "not found" }, 404);
 		}
