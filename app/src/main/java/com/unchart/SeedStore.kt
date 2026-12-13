@@ -90,12 +90,24 @@ class SeedStore(context: Context, name: String = "unchart") {
                 .apply()
         }
 
-    /** Whether the first-run story has been told on this phone. */
+    /**
+     * Whether the Seeker identity was read for this wallet in the last 6 hours. A .skr name and a Genesis Token
+     * rarely change, so opening the app doesn't ask the network again. Signing out or switching wallets clears it.
+     */
+    fun seekerFresh(address: String): Boolean = prefs.getString(KEY_SKR_FOR, null) == address &&
+        System.currentTimeMillis() - prefs.getLong(KEY_SKR_AT, 0L) in 0 until 6 * 60 * 60_000L
+
+    fun keepSeeker(address: String, identity: SeekerIdentity) {
+        seeker = identity
+        prefs.edit().putString(KEY_SKR_FOR, address).putLong(KEY_SKR_AT, System.currentTimeMillis()).apply()
+    }
+
     /** The world was registered on Solana (its first moment frozen with the seed proof). */
     var registered: Boolean
         get() = prefs.getBoolean(KEY_REGISTERED, false)
         set(value) = prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
 
+    /** Whether the first-run story has been told on this phone. */
     var storySeen: Boolean
         get() = prefs.getBoolean(KEY_STORY, false)
         set(value) = prefs.edit().putBoolean(KEY_STORY, value).apply()
@@ -150,6 +162,8 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_STORY = "story_seen"
         const val KEY_SKR = "skr"
         const val KEY_SKR_CHECKED = "skr_checked"
+        const val KEY_SKR_FOR = "skr_for"
+        const val KEY_SKR_AT = "skr_at"
         const val KEY_GENESIS = "genesis"
         const val KEY_SCENE = "scene"
         const val KEY_REGISTERED = "registered"

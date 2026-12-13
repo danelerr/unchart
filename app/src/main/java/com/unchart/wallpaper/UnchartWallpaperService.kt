@@ -14,6 +14,7 @@ import android.graphics.Picture
 import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
 import android.view.SurfaceHolder
@@ -38,9 +39,13 @@ import kotlinx.coroutines.launch
  * The live wallpaper. It follows the battery plan in ANDROID-WALLPAPER-BATERIA.md:
  * - The watercolor is painted once into a GPU image (a hardware Bitmap rendered from a Picture), and painted again
  *   only when the world, the weather or the week changes.
- * - The next time the screen is looked at, the first time it is shown, or when the market moved, the color comes back from the
- *   sun for 1.3 to 2.3 seconds (see [Develop]): a cheap shader over that image. Then it stops drawing.
- * - Otherwise, and always in Battery Saver, with animations off or when the phone runs hot, it shows the still image.
+ * - The first time it is shown, when the market moved, or when the screen comes back after being off for a while, the
+ *   color comes back from the sun for 1.3 to 2.3 seconds (see [Develop]): a cheap shader over that image, drawn at
+ *   most 60 times a second. Then it stops drawing.
+ * - Otherwise (a quick glance back, returning from an app), and always in Battery Saver, with animations off or when
+ *   the phone runs hot, it shows the still image. Off screen or covered by an app, it draws nothing.
+ * - The market is read when the wallpaper is seen and the reading is older than 15 minutes (an hour when it stays
+ *   still), shared with the app and the widgets.
  *
  * Docs: https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine ·
  * https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)
@@ -79,14 +84,18 @@ class UnchartWallpaperService : WallpaperService() {
         private var paintingShader: Shader? = null
         private var paintingKey: List<Any?>? = null
 
-        // The next time the wallpaper is seen, the color comes back: on creation and after the screen turned off.
+        // The next time the wallpaper is seen, the color comes back: on creation and after the screen was off for a
+        // while (a glance back within [GLANCE_MS] keeps the still image).
         private var developNext = true
+        private var offAt = 0L
         private var startNanos = 0L
+        private var drawnNanos = 0L
         private var seconds = 1.7f
 
         private val screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 developNext = true
+                offAt = SystemClock.elapsedRealtime()
             }
         }
 
@@ -95,6 +104,12 @@ class UnchartWallpaperService : WallpaperService() {
                 if (!visible) return
                 if (startNanos == 0L) startNanos = frameTimeNanos
                 val t = ((frameTimeNanos - startNanos) / 1_000_000_000f / seconds).coerceIn(0f, 1f)
+                // A slow wash needs no more than 60 frames a second: on a 120 Hz screen, every other frame.
+                if (t < 1f && frameTimeNanos - drawnNanos < MIN_FRAME_NANOS) {
+                    choreographer.postFrameCallback(this)
+                    return
+                }
+                drawnNanos = frameTimeNanos
                 draw(t * t * (3f - 2f * t))
                 if (t < 1f) choreographer.postFrameCallback(this) else rememberWeather()
             }
@@ -128,7 +143,7 @@ class UnchartWallpaperService : WallpaperService() {
             val coin = store.coin
             if (previous.palette != dna.palette) notifyColorsChanged()
             paintReading(coin)
-            val ttl = if (shouldStayStill()) 30 * 60_000L else REFRESH_MS
+            val ttl = if (shouldStayStill()) STILL_REFRESH_MS else REFRESH_MS
             if (coin != null && System.currentTimeMillis() - coin.fetchedAt in 0 until ttl) return
             if (refresh?.isActive == true) return
             refresh = scope.launch {
@@ -146,8 +161,9 @@ class UnchartWallpaperService : WallpaperService() {
             to = coin?.let(MarketWeather::weather) ?: Weather.of(target)
             warmth = coin?.let(MarketWeather::score) ?: 0f
             val changed = lastWeather != null && lastWeather != to
-            if ((developNext || changed || lastWeather == null) && !shouldStayStill()) {
-                developNext = false
+            val away = developNext && SystemClock.elapsedRealtime() - offAt >= GLANCE_MS
+            developNext = false
+            if ((away || changed || lastWeather == null) && !shouldStayStill()) {
                 seconds = Develop.seconds(target)
                 startNanos = 0L
                 choreographer.postFrameCallback(frame)
@@ -229,6 +245,9 @@ class UnchartWallpaperService : WallpaperService() {
     }
 
     private companion object {
-        const val REFRESH_MS = 5 * 60_000L
+        const val REFRESH_MS = 15 * 60_000L
+        const val STILL_REFRESH_MS = 60 * 60_000L
+        const val GLANCE_MS = 30_000L
+        const val MIN_FRAME_NANOS = 15_000_000L
     }
 }

@@ -104,3 +104,69 @@ class Develop {
         }
     }
 }
+
+/**
+ * The reveal after painting a new world, "pixels to pigment": the world first appears as a grid of squares, darker
+ * cells bigger, like a halftone chart; then the watercolor washes over it cell by cell, left to right, the gesture of
+ * the Unchart mark. Like [DEVELOP_SHADER] it works over the finished painting (each square takes the painting's
+ * color at its center), so the watercolor is painted once and never again while the reveal plays.
+ */
+const val REVEAL_SHADER = """
+uniform shader image;
+uniform float2 iResolution;
+uniform float uReveal;
+layout(color) uniform half4 uPaper;
+
+float hash12(float2 p) {
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+half4 main(float2 fragCoord) {
+    float3 painted = image.eval(fragCoord).rgb;
+    if (uReveal >= 1.0) {
+        return half4(half3(painted), 1.0);
+    }
+    float cellPx = 34.0 * iResolution.y / 2400.0;
+    float2 cell = floor(fragCoord / cellPx);
+    float n = hash12(cell + 3.1);
+    float2 uv = fragCoord / iResolution;
+    float wave = 0.36 + (uv.x * 0.72 + n * 0.22 + (1.0 - uv.y) * 0.06) * 0.56;
+    float wash = smoothstep(wave - 0.07, wave + 0.07, uReveal);
+    if (wash >= 1.0) {
+        return half4(half3(painted), 1.0);
+    }
+    float2 center = (cell + 0.5) * cellPx;
+    float2 local = (fragCoord - center) / cellPx;
+    float3 cellCol = image.eval(center).rgb;
+    float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
+    // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
+    float born = uv.x * 0.12 + n * 0.06;
+    float emerge = smoothstep(born, born + 0.12, uReveal);
+    float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
+    float edge = max(abs(local.x), abs(local.y));
+    float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
+    // They start in ink, as data, and take the world's colors just before the watercolor arrives.
+    float3 ink = float3(0.17, 0.15, 0.19);
+    float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
+    float3 col = mix(float3(uPaper.rgb), squareCol, square);
+    col = mix(col, painted, wash);
+    return half4(half3(col), 1.0);
+}
+"""
+
+/** Feeds [REVEAL_SHADER], for a RenderEffect over the stored painting. */
+class Reveal {
+    val shader = RuntimeShader(REVEAL_SHADER)
+
+    init {
+        shader.setColorUniform("uPaper", android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
+    }
+
+    /** @param progress 0 = blank paper, 1 = the painting. */
+    fun uniforms(width: Float, height: Float, progress: Float) {
+        shader.setFloatUniform("iResolution", width, height)
+        shader.setFloatUniform("uReveal", progress)
+    }
+}

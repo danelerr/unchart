@@ -171,21 +171,26 @@ and the way Google's own Pixel wallpapers work:
 - the watercolor is painted once into a hardware bitmap
   ([`Bitmap.createBitmap(Picture, …, HARDWARE)`](https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)))
   and painted again only when the world, the weather or the week changes;
-- the color coming back is a cheap shader over that image, for 1.3 to 2.3 seconds, armed when the screen turns
-  off; then the wallpaper stops drawing;
+- the color coming back is a cheap shader over that image, for 1.3 to 2.3 seconds at most 60 frames a second, when
+  the screen comes back after at least 30 seconds off (a quick glance back keeps the still image); then the
+  wallpaper stops drawing;
 - it draws one still frame in Battery Saver, with animations turned off, or when the phone runs hot
   (`PowerManager` thermal status);
-- it fetches the market when it becomes visible, at most every 5 minutes, sharing one request with the app and the
-  widgets; the 30-minute widget worker runs only while a widget is placed and the battery isn't low;
-- in the app, the painting lives in an offscreen layer and is redrawn only when something in it changes, so the
-  glass refracts a stored image (measured on a Samsung S23: from ~110 ms per frame to no frames at rest).
+- it fetches the market when it becomes visible, at most every 15 minutes (every hour when it stays still), sharing
+  one request with the app and the widgets; offline, the wait between tries doubles up to 30 minutes; the 30-minute
+  widget worker runs only while a widget is placed and the battery isn't low, and paints only the widgets placed;
+- the wallet's .skr name and Genesis Token are read again after 6 hours, not every time the app opens;
+- in the app, the painting lives in an offscreen layer and is painted only when the world, the weather or the week
+  changes, so the glass refracts a stored image (measured on a Samsung S23: from ~110 ms per frame to no frames at
+  rest). The reveal of a new world, the color coming back and the rain are drawn over that stored image, never by
+  painting the watercolor again.
 
 ## Design
 
 Liquid glass over the watercolor, with [Backdrop](https://kyant.gitbook.io/backdrop): refraction, blur, a rim of
 light and a soft shadow, on continuous-curvature shapes. The glass answers the finger: buttons swell, lean toward
 the drag and carry a light under the touch; sheets rise with a spring; in the token picker a drop of glass slides
-between tokens, stretching with its speed, and the world behind already takes that token's weather and week. Panels
+between tokens, stretching with its speed, and when you let go the world takes that token's weather and week. Panels
 export their own glass, so the buttons inside refract the panel and not the raw painting. The interactive pieces
 are adapted from Kyant0's [catalog](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0, license in
 [`licenses/`](licenses/AndroidLiquidGlass-LICENSE.txt)).

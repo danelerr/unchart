@@ -42,7 +42,6 @@ uniform float2 uSealCenter;
 uniform float uSealSize;
 uniform float uCloud;
 uniform float uNight;
-uniform float uReveal;
 uniform float uGenesis;
 uniform float uHorizonMix;
 uniform shader uHorizon;
@@ -354,43 +353,8 @@ float3 world(float2 fragCoord) {
     return clamp(col, 0.0, 1.0);
 }
 
-// The reveal, "pixels to pigment": the squares are data, the watercolor is your world. First your world appears
-// as a grid of squares, darker cells bigger, like a halftone chart. Then the watercolor washes over it cell by
-// cell, in a soft wave from left to right, the same gesture as the Unchart mark.
 half4 main(float2 fragCoord) {
-    if (uReveal >= 1.0) {
-        return half4(half3(world(fragCoord)), 1.0);
-    }
-    float cellPx = 34.0 * iResolution.y / 2400.0;
-    float2 cell = floor(fragCoord / cellPx);
-    float n = hash12(cell + 3.1);
-    float2 uv = fragCoord / iResolution;
-    float wave = 0.36 + (uv.x * 0.72 + n * 0.22 + (1.0 - uv.y) * 0.06) * 0.56;
-    float wash = smoothstep(wave - 0.07, wave + 0.07, uReveal);
-    // Each pixel computes the world only where it shows: the watercolor where the wash has arrived, the squares
-    // where it hasn't. Only the soft edge of the wave pays for both.
-    if (wash >= 1.0) {
-        return half4(half3(world(fragCoord)), 1.0);
-    }
-    float2 center = (cell + 0.5) * cellPx;
-    float2 local = (fragCoord - center) / cellPx;
-    float3 cellCol = world(center);
-    float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
-    // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
-    float born = uv.x * 0.12 + n * 0.06;
-    float emerge = smoothstep(born, born + 0.12, uReveal);
-    float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
-    float edge = max(abs(local.x), abs(local.y));
-    float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
-    // They start in ink, as data, and take the world's colors just before the watercolor arrives.
-    float3 ink = float3(0.17, 0.15, 0.19);
-    float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
-    float3 paper = float3(uPaper.rgb);
-    float3 col = mix(paper, squareCol, square);
-    if (wash > 0.0) {
-        col = mix(col, world(fragCoord), wash);
-    }
-    return half4(half3(col), 1.0);
+    return half4(half3(world(fragCoord)), 1.0);
 }
 """
 
@@ -454,7 +418,7 @@ class WorldPainter {
     }
 
     /** [sealed]: the world was painted from a wallet's signature, so it carries that wallet's seal. */
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, reveal: Float = 1f, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false) {
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false) {
         setHorizon(horizon)
         val s = shader
         s.setFloatUniform("iResolution", width, height)
@@ -486,7 +450,6 @@ class WorldPainter {
         s.setFloatUniform("uWater", if (dna.water) 1f else 0f)
         s.setFloatUniform("uCloud", (dna.clouds + weather.mist * 0.3f).coerceAtMost(1f))
         s.setFloatUniform("uNight", if (dna.palette.night) 1f else 0f)
-        s.setFloatUniform("uReveal", reveal)
         s.setFloatUniform("uGenesis", if (genesis) 1f else 0f)
         s.setFloatUniform("uHorizonMix", if (horizon != null && horizon.size == 56) 1f else 0f)
         s.setFloatUniform("uNoise", dna.noiseX, dna.noiseY)
@@ -498,5 +461,52 @@ class WorldPainter {
         val sun = if (p.night) lerp(PAPER, weather.sun, 0.3f) else lerp(weather.sun, Color(p.skyHorizon), 0.3f)
         s.setColorUniform("uSun", sun.toArgb())
         s.setColorUniform("uPaper", PAPER.toArgb())
+    }
+}
+
+/**
+ * The rain as its own thin layer over the painting, so moving it never repaints the watercolor (the world shader
+ * keeps the same streaks, still, for the wallpaper and the widgets). The same streaks as the world shader's rain.
+ */
+const val RAIN_SHADER = """
+uniform float2 iResolution;
+uniform float iTime;
+uniform float uRain;
+layout(color) uniform half4 uMist;
+
+float hash12(float2 p) {
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + float2(1.0, 0.0)), u.x),
+               mix(hash12(i + float2(0.0, 1.0)), hash12(i + float2(1.0, 1.0)), u.x), u.y);
+}
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / iResolution;
+    float2 p = float2(uv.x * iResolution.x / iResolution.y, 1.0 - uv.y);
+    float rn = vnoise(float2((p.x + p.y * 0.3) * 120.0, p.y * 3.0 + iTime * 2.2));
+    float a = smoothstep(0.93, 0.985, rn) * uRain * 0.55;
+    return half4(half3(uMist.rgb) * a, a);
+}
+"""
+
+/** Feeds [RAIN_SHADER]: the streaks take the color of the world's mist. */
+class RainPainter {
+    val shader = RuntimeShader(RAIN_SHADER)
+
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float) {
+        shader.setFloatUniform("iResolution", width, height)
+        shader.setFloatUniform("iTime", timeSeconds)
+        shader.setFloatUniform("uRain", weather.rain)
+        val mist = lerp(Color(dna.palette.skyHorizon), PAPER, 0.45f)
+        val light = 0.84f + (1.04f - 0.84f) * weather.light
+        shader.setColorUniform("uMist", Color((mist.red * light).coerceAtMost(1f), (mist.green * light).coerceAtMost(1f), (mist.blue * light).coerceAtMost(1f)).toArgb())
     }
 }

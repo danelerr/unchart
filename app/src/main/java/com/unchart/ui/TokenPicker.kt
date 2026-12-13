@@ -47,17 +47,15 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
 import com.unchart.ui.liquid.DampedDragAnimation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val RowHeight = 56.dp
 
 /**
  * The tokens, with a drop of glass over the one that paints your world. Touch a row and the glass flows there;
- * drag it and it follows the finger, stretching with its speed, while the world behind the sheet already takes that
- * token's weather and week. Let go and the choice lands.
+ * drag it and it follows the finger, stretching with its speed, with a light tick on each row. Let go and the choice
+ * lands: the world takes that token's weather once, with the color coming back.
  *
  * The glass is the sliding indicator of LiquidBottomTabs in Kyant0's catalog, turned vertical
  * (https://github.com/Kyant0/AndroidLiquidGlass, Apache-2.0). It refracts both the sheet and the rows under it.
@@ -69,7 +67,6 @@ fun LiquidTokenList(
     sheetBackdrop: Backdrop,
     dark: Boolean,
     fg: Color,
-    onHover: (Coin?) -> Unit,
     onChoose: (Coin) -> Unit,
 ) {
     val count = tokens.size
@@ -80,7 +77,6 @@ fun LiquidTokenList(
     val rowsBackdrop = rememberLayerBackdrop()
     val currentTokens by rememberUpdatedState(tokens)
     val choose by rememberUpdatedState(onChoose)
-    val hover by rememberUpdatedState(onHover)
     val start = tokens.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
 
     val glass = remember(scope, count, rowPx) {
@@ -101,14 +97,11 @@ fun LiquidTokenList(
             onDragStopped = {
                 val index = finger.roundToInt().coerceIn(0, count - 1)
                 animateToValue(index.toFloat())
-                scope.launch {
-                    delay(160) // let the glass land before the sheet leaves
-                    currentTokens.getOrNull(index)?.let(choose)
-                }
+                // No wait: the glass keeps flowing to its row while the sheet leaves.
+                currentTokens.getOrNull(index)?.let(choose)
             },
             onDragCancelled = {
                 animateToValue(start.toFloat())
-                hover(null)
             },
             onDrag = { _, drag ->
                 finger += drag.y / rowPx
@@ -118,11 +111,10 @@ fun LiquidTokenList(
     }
     val under by remember(glass) { derivedStateOf { glass.value.roundToInt().coerceIn(0, count - 1) } }
 
-    // Crossing into another row: a light tick, and the world behind takes that token's weather.
+    // Crossing into another row: a light tick.
     LaunchedEffect(glass) {
-        snapshotFlow { under }.drop(1).collect { i ->
+        snapshotFlow { under }.drop(1).collect {
             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            hover(currentTokens.getOrNull(i))
         }
     }
 

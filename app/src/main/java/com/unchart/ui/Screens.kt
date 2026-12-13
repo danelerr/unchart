@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -40,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -70,6 +72,9 @@ import com.unchart.world.Develop
 import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
+
+/** Where the intro hands over to the painting: the seal is formed and starts flying to its place. */
+private const val SEAL_FORMED = 0.6f
 
 private val Serif = Fraunces
 private val Mono = PlexMono
@@ -184,10 +189,12 @@ fun WorldScreen(
         onDispose { if (previous != null) bars.isAppearanceLightStatusBars = previous }
     }
 
-    // While the glass in the token sheet passes over a token, the world already shows that token's weather and week.
-    var hovered by remember { mutableStateOf<Coin?>(null) }
-    LaunchedEffect(state.choosingToken) { if (!state.choosingToken) hovered = null }
-    val shownCoin = hovered ?: state.coin
+    // The world changes once per chosen token, never while the glass slides over the list, and only after the
+    // sheet has left: painting the watercolor costs about 50 ms of GPU on an S23, and under the sheet's glass about
+    // twice that, so it waits for a moment when only the grey "color comes back" frame is on screen.
+    var held by remember { mutableStateOf<Coin?>(null) }
+    LaunchedEffect(state.choosingToken) { if (state.choosingToken) held = state.coin }
+    val shownCoin = held ?: state.coin
 
     val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
     val target = state.preview?.let(Weather::of) ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
@@ -217,23 +224,33 @@ fun WorldScreen(
     }
 
     // Right after signing: the signature's bytes become the seal (the intro), then the world is painted from squares
-    // of data into watercolor (the reveal) while the seal flies to its place.
+    // of data into watercolor (the reveal) while the seal flies to its place. A tap skips it. There are no fixed
+    // waits: both are animations, so they follow the system's animation scale (instant with animations off).
     val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
     val intro = remember(dna) { Animatable(if (state.justPainted && state.signature != null) 0f else 1f) }
-    LaunchedEffect(dna) {
-        if (intro.value < 1f) {
-            launch { intro.animateTo(1f, tween(4800, easing = LinearEasing)) }
-            kotlinx.coroutines.delay(2900)
+    // Only crossing these lines recomposes the screen; every frame in between is drawing only.
+    val revealed by remember(reveal) { derivedStateOf { reveal.value >= 1f } }
+    val introShown by remember(intro) { derivedStateOf { intro.value < 1f } }
+    var skipped by remember(dna) { mutableStateOf(false) }
+    LaunchedEffect(dna, skipped) {
+        if (skipped) {
+            intro.snapTo(1f)
+            reveal.snapTo(1f)
+        } else {
+            // The seal forms in the first 60% of the intro; then the world is painted while the seal flies.
+            if (intro.value < SEAL_FORMED) intro.animateTo(SEAL_FORMED, tween(2900, easing = LinearEasing))
+            coroutineScope {
+                if (intro.value < 1f) launch { intro.animateTo(1f, tween(1900, easing = LinearEasing)) }
+                if (reveal.value < 1f) reveal.animateTo(1f, tween(1550, easing = LinearEasing))
+            }
         }
-        if (reveal.value < 1f) reveal.animateTo(1f, tween(1550, easing = LinearEasing))
-        if (intro.isRunning) kotlinx.coroutines.delay(400)
         onRevealDone() // shows what the signature made, or the explanation the first time
     }
     // Opening the app, changing the scene, choosing a token or previewing a weather: the color comes back from the
     // sun, as on the wallpaper. Sliding across tokens in the sheet only swaps the painting, so it stays light.
     val develop = remember { Animatable(1f) }
-    val shownMood = state.preview ?: liveMood
-    val reading = Triple(dna, state.coin?.id, state.preview)
+    val shownMood = state.preview ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
+    val reading = Triple(dna, shownCoin?.id, state.preview)
     LaunchedEffect(reading) {
         if (state.justPainted) return@LaunchedEffect
         develop.snapTo(0f)
@@ -242,12 +259,12 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = reveal.value, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
-                develop = { develop.value }, warmth = state.coin?.let(MarketWeather::score) ?: 0f, sealed = signed && reveal.value >= 1f)
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { reveal.value }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
+                develop = { develop.value }, warmth = shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed)
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
-            onClickLabel = if (clean) "Show controls" else "View wallpaper",
-            enabled = !state.showingGuide && !state.justPainted) { clean = !clean })
+            onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
+            enabled = !state.showingGuide) { if (state.justPainted) skipped = true else clean = !clean })
         if (!clean && !state.showingGuide && !state.justPainted) Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
@@ -276,7 +293,7 @@ fun WorldScreen(
                 Text(name, Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
                     style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.85f)))
             }
-            Presence(if (reveal.value >= 1f) Unit else null) { _, progress ->
+            Presence(if (revealed) Unit else null) { _, progress ->
                 Column(
                     Modifier.fillMaxWidth().glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
                         .swallowTaps().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
@@ -341,8 +358,8 @@ fun WorldScreen(
         if (state.showingGuide) {
             ExplainOverlay(state, dna, shown, horizon, liveMood, sealed = signed, onPreview = onPreview, onClose = onStorySkip)
         }
-        Presence(if (state.choosingToken) Unit else null) { _, progress ->
-            TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onHover = { hovered = it }, onChoose = onChooseToken, onClose = onCloseTokens,
+        Presence(if (state.choosingToken) Unit else null, onGone = { held = null }) { _, progress ->
+            TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
                 onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched)
         }
         Presence(if (state.askingFreeze) Unit else null) { _, progress ->
@@ -363,7 +380,7 @@ fun WorldScreen(
             }
         }
         // Last, above everything: the signature becoming the seal and the world.
-        if (intro.value < 1f && state.signature != null) {
+        if (introShown && state.signature != null) {
             SignatureIntro(state.signature, dna) { intro.value }
         }
     }
@@ -605,7 +622,6 @@ private fun TokenSheet(
     dark: Boolean,
     fg: Color,
     progress: () -> Float,
-    onHover: (Coin?) -> Unit,
     onChoose: (Coin) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -641,7 +657,6 @@ private fun TokenSheet(
             sheetBackdrop = sheetBackdrop,
             dark = dark,
             fg = fg,
-            onHover = onHover,
             onChoose = onChoose,
         )
         Credit(fg)

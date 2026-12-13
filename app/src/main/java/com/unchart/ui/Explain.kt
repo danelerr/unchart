@@ -20,12 +20,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -62,21 +66,17 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  */
 @Composable
 fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
-    val t = progress()
-    val seal = dna.seal
-    val paperAlpha = 1f - smooth(phase(t, 0.62f, 0.9f))
-    val caption = when {
-        t < 0.36f -> "Your signature" to "64 bytes only your wallet can make"
-        t < 0.62f -> "becomes your seal" to "stamped on everything Unchart paints for you"
-        else -> "and paints a world" to "no other wallet has this one"
-    }
+    val seal = remember(dna) { dna.seal }
+    // Three captions: only moving from one to the next recomposes. Everything else reads the progress while drawing.
+    val step by remember(progress) { derivedStateOf { progress().let { if (it < 0.36f) 0 else if (it < 0.62f) 1 else 2 } } }
+    val caption = IntroCaptions[step]
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Paper.copy(alpha = paperAlpha))
+            val t = progress()
+            drawRect(Paper.copy(alpha = 1f - smooth(phase(t, 0.62f, 0.9f))))
             val grid = w * 0.62f
-            val startCell = grid / 8f
             val (sx, sy) = sealCenter(w, h)
             val endSide = sealSize(w) * 0.72f
             val fly = smooth(phase(t, 0.6f, 0.86f))
@@ -108,19 +108,24 @@ fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
                 )
             }
         }
-        val textAlpha = 1f - smooth(phase(t, 0.84f, 0.97f))
-        if (textAlpha > 0f) {
-            Column(
-                Modifier.fillMaxWidth().align(Alignment.TopCenter).offset { IntOffset(0, (h * 0.42f + w * 0.36f).roundToInt()) }
-                    .padding(horizontal = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(caption.first, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = Ink.copy(alpha = textAlpha), textAlign = TextAlign.Center))
-                Text(caption.second, Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = Ink.copy(alpha = 0.8f * textAlpha), textAlign = TextAlign.Center))
-            }
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).offset { IntOffset(0, (h * 0.42f + w * 0.36f).roundToInt()) }
+                .graphicsLayer { alpha = 1f - smooth(phase(progress(), 0.84f, 0.97f)) }
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(caption.first, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = Ink, textAlign = TextAlign.Center))
+            Text(caption.second, Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = Ink.copy(alpha = 0.8f), textAlign = TextAlign.Center))
+            Text("Tap to skip", Modifier.padding(top = 18.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink.copy(alpha = 0.55f), textAlign = TextAlign.Center))
         }
     }
 }
+
+private val IntroCaptions = listOf(
+    "Your signature" to "64 bytes only your wallet can make",
+    "becomes your seal" to "stamped on everything Unchart paints for you",
+    "and paints a world" to "no other wallet has this one",
+)
 
 /** The wallet's seal, drawn small for cards: a frame and the 8x8 squares. */
 @Composable

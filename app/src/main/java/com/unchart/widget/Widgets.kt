@@ -108,7 +108,7 @@ class WindowWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Widgets.paint(context)
+        Widgets.paint(context, setOf("window"))
         provideContent {
             val world = currentWorld(context)
             val size = LocalSize.current
@@ -152,7 +152,7 @@ class SealWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Widgets.paint(context)
+        Widgets.paint(context, setOf("seal"))
         provideContent {
             val world = currentWorld(context)
             val size = LocalSize.current
@@ -222,13 +222,15 @@ object Widgets {
 
 
     /**
-     * Paints the Window (wide, with the seal) and the Seal (square) for the current world, if not painted yet. Fixed
-     * sizes under the RemoteViews budget; Glance crops them to each widget's shape.
+     * Paints, for the current world, the widgets placed on the phone and only those: the Window (wide, with the seal)
+     * and the Seal (square), if not painted yet. Fixed sizes under the RemoteViews budget; Glance crops them to each
+     * widget's shape.
      */
-    internal suspend fun paint(context: Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    internal suspend fun paint(context: Context, kinds: Set<String> = placed(context)) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         painting.withLock {
             val world = WidgetWorld.load(context)
             for ((kind, w, h) in listOf(Triple("window", 720, 432), Triple("seal", 360, 360))) {
+                if (kind !in kinds) continue
                 val k = imageKey(world, kind)
                 if (images.containsKey(k)) continue
                 if (images.size >= 6) images.clear()
@@ -240,16 +242,21 @@ object Widgets {
         }
     }
 
-    fun installed(context: Context): Boolean {
+    /** The kinds of widget placed on the phone: "window", "seal", both or none. */
+    private fun placed(context: Context): Set<String> {
         val manager = AppWidgetManager.getInstance(context)
-        return listOf(WindowWidgetReceiver::class.java, SealWidgetReceiver::class.java).any {
-            manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty()
+        return buildSet {
+            if (manager.getAppWidgetIds(ComponentName(context, WindowWidgetReceiver::class.java)).isNotEmpty()) add("window")
+            if (manager.getAppWidgetIds(ComponentName(context, SealWidgetReceiver::class.java)).isNotEmpty()) add("seal")
         }
     }
 
+    fun installed(context: Context): Boolean = placed(context).isNotEmpty()
+
     suspend fun refresh(context: Context) {
-        if (!installed(context)) return
-        paint(context)
+        val kinds = placed(context)
+        if (kinds.isEmpty()) return
+        paint(context, kinds)
         revision.update { it + 1 }
         for (widget in listOf(WindowWidget(), SealWidget())) {
             try {

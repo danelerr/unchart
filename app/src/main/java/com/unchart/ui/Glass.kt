@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -188,18 +189,20 @@ fun GlassButton(
 /**
  * Keeps a sheet on screen while it springs in and out. [target] is what the sheet shows, or null to hide it; the
  * last value stays visible while the sheet leaves. [content] gets a progress from 0 (gone) to 1 (in place) that may
- * overshoot a little, which is what makes the glass feel liquid.
+ * overshoot a little, which is what makes the glass feel liquid. [onGone] runs once the sheet has left the screen.
  */
 @Composable
-fun <T : Any> Presence(target: T?, content: @Composable (value: T, progress: () -> Float) -> Unit) {
+fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable (value: T, progress: () -> Float) -> Unit) {
     val progress = remember { Animatable(0f) }
     var shown by remember { mutableStateOf<T?>(null) }
+    val gone by rememberUpdatedState(onGone)
     LaunchedEffect(target) {
         if (target != null) {
             shown = target
             progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
         } else {
             progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f))
+            if (shown != null) gone()
             shown = null
         }
     }

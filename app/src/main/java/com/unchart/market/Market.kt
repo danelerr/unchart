@@ -53,22 +53,30 @@ object MarketClient {
     private val lock = Mutex()
     private var lastAttempt = 0L
     private var lastId: String? = null
+    private var failures = 0
 
-    /** One request across the activity, wallpaper engines and worker. Back off on repeated unlocks offline. */
+    /**
+     * One request across the activity, wallpaper engines and worker. Offline, unlocks don't retry every time: the wait
+     * doubles after each failure, from 1 minute up to 30 (a tap on Refresh in the app always tries).
+     */
     suspend fun current(store: SeedStore, ttl: Long, force: Boolean = false): Coin? = lock.withLock {
         val id = store.coinId
         val last = store.coin
         if (!force && last?.id == id && System.currentTimeMillis() - last.fetchedAt in 0 until ttl) return last
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!force && id == lastId && now - lastAttempt < 60_000L) return null
+        if (id != lastId) failures = 0
+        val wait = (60_000L shl failures.coerceAtMost(5)).coerceAtMost(30 * 60_000L)
+        if (!force && id == lastId && now - lastAttempt < wait) return null
         lastAttempt = now
         lastId = id
-        try {
+        val coin = try {
             fetch(listOf(id)).firstOrNull { it.id == id }
         } catch (e: kotlinx.coroutines.CancellationException) {
             lastId = null
             throw e
         } catch (_: Exception) { null }
+        failures = if (coin == null) failures + 1 else 0
+        coin
     }
 
     /**

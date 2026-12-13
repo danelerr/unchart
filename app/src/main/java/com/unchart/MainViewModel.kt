@@ -109,12 +109,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadSeeker(address: String) {
-        if (seekerFor == address) return
+        if (seekerFor == address || store.seekerFresh(address)) return
         seekerFor = address
         viewModelScope.launch {
             val identity = SeekerClient.identity(address) ?: return@launch
             if (_uiState.value.address != address) return@launch
-            store.seeker = identity
+            store.keepSeeker(address, identity)
             Widgets.refresh(getApplication())
             _uiState.update { it.copy(seeker = identity) }
         }
@@ -144,21 +144,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun pickerIds() = (listOfNotNull(store.coinId.takeIf { id -> TOKENS.none { it.id == id } }) + TOKENS.map { it.id }).distinct()
 
     fun openTokens() {
+        chooseJob?.cancel()
         val ids = pickerIds()
         val cached = _uiState.value.tokens
         val recent = cached.map { it.id } == ids && System.currentTimeMillis() - cached.first().fetchedAt in 0 until MARKET_TTL_MS
         _uiState.update { it.copy(choosingToken = true, tokens = if (recent) cached else emptyList(), tokenError = false, search = "", results = emptyList()) }
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.launch {
-            val readings = runCatching { MarketClient.fetch(ids) }.getOrNull().orEmpty()
+            val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             val coins = ids.mapNotNull { id -> readings.find { it.id == id } }
             _uiState.update { it.copy(tokens = coins, tokenError = coins.isEmpty()) }
         }
     }
 
     private var searchJob: Job? = null
+    private var chooseJob: Job? = null
 
-    /** Searches CoinGecko as the user types, a moment after the last key. */
+    /**
+     * Searches CoinGecko as the user types, a moment after the last key. Each key cancels the previous search, and a
+     * cancelled search stays silent: only the latest query can show results or an error.
+     */
     fun searchTokens(query: String) {
         _uiState.update { it.copy(search = query, searching = query.isNotBlank()) }
         searchJob?.cancel()
@@ -168,32 +173,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         searchJob = viewModelScope.launch {
             kotlinx.coroutines.delay(300)
-            val hits = runCatching { MarketClient.search(query) }.getOrNull()
+            val hits = attempt { MarketClient.search(query) }
             _uiState.update { it.copy(results = hits.orEmpty(), searching = false, tokenError = hits == null) }
         }
     }
 
-    /** Follows a token found with search: reads its market, then it sets the weather like any other. */
-    fun chooseSearched(hit: com.unchart.market.SearchHit) = viewModelScope.launch {
-        _uiState.update { it.copy(searching = true) }
-        val coin = runCatching { MarketClient.fetch(listOf(hit.id)) }.getOrNull()?.firstOrNull()
-        if (coin == null) {
-            _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
-            return@launch
+    /**
+     * Follows a token found with search: reads its market, then it sets the weather like any other. The latest tap
+     * wins, and closing the sheet drops a choice still on its way.
+     */
+    fun chooseSearched(hit: com.unchart.market.SearchHit) {
+        chooseJob?.cancel()
+        chooseJob = viewModelScope.launch {
+            _uiState.update { it.copy(searching = true) }
+            val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull()
+            if (coin == null) {
+                _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
+                return@launch
+            }
+            _uiState.update { it.copy(searching = false, tokens = (listOf(coin) + it.tokens.filter { t -> t.id != coin.id })) }
+            follow(coin)
         }
-        _uiState.update { it.copy(searching = false, tokens = (listOf(coin) + it.tokens.filter { t -> t.id != coin.id })) }
-        chooseToken(coin)
     }
 
-    fun closeTokens() = _uiState.update { it.copy(choosingToken = false) }
+    fun closeTokens() {
+        searchJob?.cancel()
+        chooseJob?.cancel()
+        _uiState.update { it.copy(choosingToken = false, searching = false) }
+    }
 
     fun chooseToken(coin: Coin) {
+        chooseJob?.cancel()
+        follow(coin)
+    }
+
+    private fun follow(coin: Coin) {
         if (!_uiState.value.choosingToken) return
+        searchJob?.cancel()
         marketJob?.cancel()
         store.accept(coin, selected = true)
-        _uiState.update { it.copy(coin = store.coin, choosingToken = false, preview = null,
+        _uiState.update { it.copy(coin = store.coin, choosingToken = false, preview = null, searching = false,
             offline = false, refreshing = false, message = null) }
         viewModelScope.launch { Widgets.refresh(getApplication()) }
+    }
+
+    /** Like runCatching, except that cancellation stays cancellation: a replaced request never reports an error. */
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**
