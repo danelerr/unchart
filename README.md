@@ -8,8 +8,32 @@ the world drains to grey and fog rolls in; its last seven days, from CoinGecko, 
 mountains. Your wallet's signature paints the world and stamps it with your seal; you pick the token, any token
 CoinGecko lists.
 
-Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
-Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev)
+Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026. Everything here was
+built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
+
+<p>
+  <img src="publishing/screenshots/01-welcome.jpg" width="200" alt="Welcome: your wallet paints your wallpaper">
+  <img src="publishing/screenshots/03-card.jpg" width="200" alt="Your world: what your signature painted, with your seal">
+  <img src="publishing/screenshots/04-main.jpg" width="200" alt="The token's day is the weather, with CoinGecko data">
+  <img src="publishing/screenshots/07-home.jpg" width="200" alt="Live wallpaper and widgets on the home screen">
+</p>
+
+**[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
+[unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev) · Solana devnet
+
+## Try it
+
+1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
+   an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
+2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
+   signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
+3. Tap the token (SOL) to follow another one: its 24-hour change sets the weather, its last 7 days draw the far
+   mountains. Search finds any token CoinGecko lists. **What am I seeing?** explains the painting and previews
+   each weather.
+4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
+   **Widgets** adds *Window* and *Seal* to the home screen (and the lock screen where the phone allows it).
+5. Tap your seal at the top, then **Put it on Solana**: one approval registers the world to your wallet with
+   Unchart's program on devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it.
 
 ---
 
@@ -31,8 +55,9 @@ flowchart LR
    see [What you sign](#what-you-sign)). Its 64 bytes appear as squares of ink, turn into your **seal**, and the
    seal flies onto the painting while the world is painted underneath. Ed25519 is deterministic, so the same wallet
    always gives the same signature and the same world, on any phone, with nothing stored on a server. SHA-256 of
-   the signature picks one of eight hand-made palettes and turns it around the color wheel (up to 28°), the land
-   (a valley, a coast or dunes), the ridge lines, the sun, the water and the seal: 8×8 squares, mirrored like a
+   the signature picks one of sixteen hand-made palettes and turns it around the color wheel (up to 30°), the
+   land (a valley, a coast or dunes), the ridge lines and how sharp they are, the sun, the clouds, the trees or the
+   rocks in the sea, how the brush paints (grain, edges, blooms) and the seal: 8×8 squares, mirrored like a
    stamp, pressed in vermilion like a painter's chop. "Your world" shows these traits in plain words.
 2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
@@ -55,7 +80,7 @@ flowchart LR
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
-## Solana
+## How Solana Mobile is used
 
 ### The Unchart program
 
@@ -141,9 +166,10 @@ is the whole idea: your world can always be painted again). Why not the
 [off-chain message format](https://docs.anza.xyz/proposals/off-chain-message-signing): wallets don't all support it
 yet, and a plain UTF-8 message is what every MWA wallet already displays as text.
 
-## CoinGecko
+## How CoinGecko API is used
 
-The API key never ships in the app. A Cloudflare Worker ([`worker/`](worker/src/index.ts)) keeps it as a secret
+CoinGecko is where the painting's weather and mountains come from. The API key never ships in the app: a Cloudflare
+Worker ([`worker/`](worker/src/index.ts)) keeps it as a secret (see [`worker/.env.example`](worker/.env.example))
 and serves `/weather?ids=…`, built on
 [`/coins/markets`](https://docs.coingecko.com/reference/coins-markets) with
 `price_change_percentage=1h,24h,7d` and `sparkline=true`. Answers are cached for one minute, so every phone shares
@@ -158,9 +184,13 @@ the same few upstream calls. What the app does with each field:
 | `image` | The coin's icon in the panel and the token picker |
 | `current_price` | Stored with every frozen moment on chain |
 
+Search uses [`/search`](https://docs.coingecko.com/reference/search-data) through the same Worker (cached for 10
+minutes per query), so any token CoinGecko lists can set the weather, the long tail included.
+
 If the Worker can't be reached, the app falls back to CoinGecko's public endpoint, which needs no key (the world
-then keeps its own far ridge until the Worker answers again). Data is attributed in the app as "Market data by
-CoinGecko".
+then keeps its own far ridge until the Worker answers again). Every place that shows market data says "Powered by
+CoinGecko API" with the reading's time, following CoinGecko's
+[attribution guide](https://brand.coingecko.com/resources/attribution-guide).
 
 ## Battery
 
@@ -185,6 +215,10 @@ and the way Google's own Pixel wallpapers work:
   rest). The reveal of a new world, the color coming back and the rain are drawn over that stored image, never by
   painting the watercolor again.
 
+Measured on a Samsung S23 (release build, `dumpsys gfxinfo`), going through the explanation, four weather previews,
+the token picker and a choice: 937 frames, 1.4 % late, 95th percentile 18 ms, normal thermal state. At rest, the app
+and the wallpaper draw no frames.
+
 ## Design
 
 Liquid glass over the watercolor, with [Backdrop](https://kyant.gitbook.io/backdrop): refraction, blur, a rim of
@@ -201,14 +235,19 @@ symbol of the brand: the last point of a chart that became a sun over a watercol
 
 ## Build and run
 
-**App** (Android 13+, Kotlin, Jetpack Compose):
+**App** (Android 13+, Kotlin, Jetpack Compose, JDK 21):
 
 ```sh
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # world DNA tests, including Ed25519 determinism
+./gradlew assembleRelease        # signed with the release key if keystore.properties exists, else the debug key
 ```
 
-**Worker** (Cloudflare Workers):
+The app needs no keys: it talks to the deployed Worker. The release key and `keystore.properties` are never in the
+repository ([Android's pattern](https://developer.android.com/studio/publish/app-signing#secure-shared-keystore)).
+
+**Worker** (Cloudflare Workers). Secrets go in `worker/.dev.vars` for local runs (copy
+[`worker/.env.example`](worker/.env.example)) and as Worker secrets in production:
 
 ```sh
 cd worker
@@ -231,6 +270,16 @@ UNCHART_PAYER_KEYPAIR=… npx tsx test-program.ts       # end-to-end tests on de
 The last Solana CLI built for Windows (1.18) can't read SBPF v3, which devnet requires, so deploys go through the
 upgradeable loader by script.
 
+## Solana dApp Store
+
+Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dapp-store/submit-new-app):
+
+- a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.2;
+- [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, seven 1080×1920 screenshots and the listing
+  text ([`publishing/listing.md`](publishing/listing.md));
+- [privacy policy](https://unchart.parmelia.workers.dev/privacy.html) and
+  [terms](https://unchart.parmelia.workers.dev/terms.html), linked inside the app as the developer agreement asks.
+
 ## Repository
 
 | Path | What's there |
@@ -245,6 +294,7 @@ upgradeable loader by script.
 | `app/src/main/java/com/unchart/widget/` | Glance widgets and the 30-minute market refresh |
 | `site/` | Landing page, Digital Asset Links and icon (Cloudflare static assets) |
 | `scripts/` | Program upgrade and devnet tests |
+| `publishing/` | Solana dApp Store listing: icon, banner, screenshots, texts |
 | `DECISIONES.md` | Every technical decision with the doc that backs it (Spanish) |
 
 ## Credits

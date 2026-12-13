@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Unchart</title>
+<meta name="theme-color" content="#F3F2EE">
+<link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #F3F2EE; --ink: #16141A; --muted: #5C5963; --line: rgba(22, 20, 26, 0.12);
+    --mono: "IBM Plex Mono", ui-monospace, monospace; --display: "Inter Tight", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--bg); font: 15px/1.7 var(--mono); }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 24px 72px; }
+  a { color: inherit; }
+  .back { font: 800 18px var(--display); letter-spacing: 0.06em; text-decoration: none; }
+  h1 { font: 800 clamp(34px, 6vw, 52px)/1.05 var(--display); letter-spacing: -0.02em; margin: 36px 0 8px; }
+  h2 { font: 700 20px/1.3 var(--display); margin: 34px 0 6px; }
+  .date { color: var(--muted); font-size: 13px; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/">UNCHART</a>
+<h1>Privacy</h1>
+<p class="date">Last updated December 13, 2026</p>
+
+<p>Unchart paints a wallpaper from your wallet's signature and a token's market. It has no accounts, no analytics,
+no ads and no tracking, and it never asks for your location.</p>
+
+<h2>What stays on your phone</h2>
+<ul>
+  <li>Your wallet's public address and the signature it made over Unchart's message (the seed of your world). The
+  signature moves no funds and approves nothing.</li>
+  <li>The token you follow and its latest market reading.</li>
+  <li>Your wallet's .skr name and Seeker Genesis Token number, if it has them.</li>
+  <li>The wallet authorization kept by Seeker Connect, so the wallet doesn't ask again every time.</li>
+</ul>
+
+<h2>What leaves your phone</h2>
+<ul>
+  <li><b>Market data.</b> The id of the token you follow, and what you type in search, go to Unchart's server (a
+  Cloudflare Worker), which asks CoinGecko. If it can't be reached, the app asks CoinGecko's public API directly.
+  Coin icons load from CoinGecko's image servers.</li>
+  <li><b>Seeker identity.</b> Your public wallet address goes to Unchart's server to look up its .skr name and Seeker
+  Genesis Token on Solana.</li>
+  <li><b>Putting your world on Solana.</b> Only when you choose it and approve it in your wallet: the transaction
+  goes to Unchart's server, which adds the sponsor's signature to pay the fee, and then to Solana devnet. It writes
+  your wallet address, your world's seed, the token, its price and its change on chain. Blockchain records are public
+  and can't be deleted.</li>
+</ul>
+<p>Unchart's server stores nothing about you. Its Cloudflare request logs, used only to fix errors, are kept for a
+few days as Cloudflare's observability retains them. Search answers are cached for a few minutes by query. The server
+runs on Cloudflare, which handles requests under its own
+<a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>. Market data is provided by
+<a href="https://www.coingecko.com/en/api">CoinGecko API</a>.</p>
+
+<h2>Deleting your data</h2>
+<p>In the app, open your world (the seal at the top) and tap <b>Sign out</b>: your address, signature, world and
+Seeker identity are erased from the phone and the wallet authorization is forgotten. Only the token you follow and
+whether you've seen the introduction are kept. Uninstalling the app erases everything. Records already written to
+Solana stay on chain.</p>
+
+<h2>Children</h2>
+<p>Unchart is not directed to children and doesn't knowingly collect data from them.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: <a href="https://github.com/danelerr/unchart/issues">open an issue on GitHub</a>.</p>
+</main>
+</body>
+</html>

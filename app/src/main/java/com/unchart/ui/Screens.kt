@@ -134,6 +134,16 @@ private fun Credit(color: Color, coin: Coin? = null) {
     }
 }
 
+/** Privacy policy and terms, as the Solana dApp Store developer agreement asks every app to link them. */
+@Composable
+private fun Legal(color: Color) {
+    val uri = LocalUriHandler.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        TextAction("Privacy", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.parmelia.workers.dev/privacy.html") }
+        TextAction("Terms", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.parmelia.workers.dev/terms.html") }
+    }
+}
+
 @Composable
 private fun WalletSheet(backdrop: Backdrop, onPaint: () -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
@@ -143,6 +153,7 @@ private fun WalletSheet(backdrop: Backdrop, onPaint: () -> Unit, onClose: () -> 
         Text(WorldDna.SIGN_MESSAGE, Modifier.padding(vertical = 12.dp), style = TextStyle(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp, color = Ink))
         GlassButton("Connect & sign", panel, onPaint)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Cancel", Ink, onClick = onClose) }
+        Legal(Ink)
     }
 }
 
@@ -476,6 +487,7 @@ private fun WorldCard(
             TextAction("Sign out", fg, onClick = onSignOut)
             TextAction("Close", fg, onClick = onClose)
         }
+        Legal(fg)
     }
 }
 

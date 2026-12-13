@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512">
+  <!-- Unchart symbol, the same paths as app/src/main/res/drawable/ic_launcher_foreground.xml, on Ink. -->
+  <defs>
+    <linearGradient id="stroke" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="226" y2="0">
+      <stop offset="0" stop-color="#7C7FAE"/><stop offset="0.55" stop-color="#B79EC2"/><stop offset="1" stop-color="#E8B79B"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="108" height="108" fill="#2B2630"/>
+  <g transform="translate(25.6 34.3) scale(0.243)">
+    <path fill="#E8B79B" d="M198,52a20,20 0,1 1,-40 0a20,20 0,1 1,40 0z"/>
+    <path fill="url(#stroke)" d="M26,94 C70,88 120,89 165,91 C190,92 205,93 216,95 L218,99 L213,103 L219,108 L212,113 L217,118 L210,123 C186,125 160,125 120,126 C80,127 52,130 32,130 C16,130 14,96 26,94 Z"/>
+    <path d="M120,99 C160,98 190,98 214,100" fill="none" stroke="#2B2630" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+    <path d="M100,113 C150,112 185,112 214,114" fill="none" stroke="#2B2630" stroke-opacity="0.4" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>
