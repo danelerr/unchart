@@ -35,8 +35,9 @@ class WallpaperInstrumentedTest {
     @Test fun allScenesRenderDistinctWeatherOnAndroid() {
         // With -e gallery true it also writes samples of four worlds to the app's cache, for the README and site.
         val export = InstrumentationRegistry.getArguments().getString("gallery") == "true"
-        val w = if (export) 540 else 120
-        val h = if (export) 1170 else 260
+        val w = if (export) 720 else 120
+        val h = if (export) 1560 else 260
+        val suns = mutableListOf<String>()
         for (world in 0 until if (export) 4 else 1) {
             for (style in Scene.entries) {
                 val samples = mutableSetOf<Int>()
@@ -46,14 +47,19 @@ class WallpaperInstrumentedTest {
                     samples.add(bitmap.getPixel(w / 2, h / 3))
                     assertNotEquals(bitmap.getPixel(10, 10), bitmap.getPixel(10, h - 10))
                     if (export) {
-                        File(context.cacheDir, "$world-${style.name}-${mood.name}.webp").outputStream().use {
-                            assertTrue(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it))
+                        val name = "$world-${style.name}-${mood.name}"
+                        File(context.cacheDir, "$name.webp").outputStream().use {
+                            assertTrue(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 86, it))
                         }
+                        // Where the sun is, so the site's "color comes back" starts from it, as the wallpaper does.
+                        val (sx, sy) = Develop.sunPixels(dna, Weather.of(mood), w.toFloat(), h.toFloat())
+                        suns.add("\"$name\":[${sx.toInt()},${sy.toInt()}]")
                     }
                     bitmap.recycle()
                 }
                 assertEquals(3, samples.size)
             }
         }
+        if (export) File(context.cacheDir, "suns.json").writeText(suns.joinToString(",", "{", "}"))
     }
 }

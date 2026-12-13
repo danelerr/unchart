@@ -26,6 +26,9 @@ android {
 
     buildTypes {
         release {
+            // Test build for the hackathon: signed with the debug key, whose certificate is the one published in
+            // site/public/.well-known/assetlinks.json, so wallets keep showing Unchart as verified.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
