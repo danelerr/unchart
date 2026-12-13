@@ -1,0 +1,66 @@
+{
+"0": {
+"Colors": "Sea glass, turned +20°",
+"Land": "A coast by the sea, 3 rocks at sea",
+"Mountains": "Ridges and peaks, 3 layers",
+"Sky": "Long streaks of cloud, a big sun in the middle",
+"Brush": "Smooth pigment, wet edges, few blooms",
+"Seal": "8×8, from your signature"
+},
+"1": {
+"Colors": "Moss, turned +4°",
+"Land": "A valley, a lake, firs",
+"Mountains": "Jagged peaks, 3 layers",
+"Sky": "Long streaks of cloud, a small sun on the right",
+"Brush": "Grainy pigment, crisp edges, many blooms",
+"Seal": "8×8, from your signature"
+},
+"2": {
+"Colors": "Desert ochre, turned −30°",
+"Land": "A valley, a lake",
+"Mountains": "Rolling hills, 3 layers",
+"Sky": "Soft clouds, a big sun in the middle",
+"Brush": "Smooth pigment, wet edges, few blooms",
+"Seal": "8×8, from your signature"
+},
+"3": {
+"Colors": "Jungle, turned +6°",
+"Land": "A valley, a lake",
+"Mountains": "Jagged peaks, 4 layers",
+"Sky": "Long streaks of cloud, a sun on the right",
+"Brush": "Smooth pigment, crisp edges, few blooms",
+"Seal": "8×8, from your signature"
+},
+"4": {
+"Colors": "Deep ocean, turned +30°",
+"Land": "Dunes",
+"Mountains": "Long, soft dunes, 4 layers",
+"Sky": "Soft clouds, a small sun in the middle",
+"Brush": "Grainy pigment, wet edges, many blooms",
+"Seal": "8×8, from your signature"
+},
+"5": {
+"Colors": "Violet night, turned +1°",
+"Land": "Dunes",
+"Mountains": "Long, soft dunes, 3 layers",
+"Sky": "Soft clouds, a sun in the middle",
+"Brush": "Smooth pigment, wet edges, many blooms",
+"Seal": "8×8, from your signature"
+},
+"6": {
+"Colors": "Jungle, turned −30°",
+"Land": "A coast by the sea, 3 rocks at sea",
+"Mountains": "Ridges and peaks, 3 layers",
+"Sky": "Long streaks of cloud, a big sun in the middle",
+"Brush": "Smooth pigment, crisp edges, few blooms",
+"Seal": "8×8, from your signature"
+},
+"7": {
+"Colors": "Desert ochre, turned +17°",
+"Land": "Dunes",
+"Mountains": "Long, soft dunes, 3 layers",
+"Sky": "Long streaks of cloud, a small sun in the middle",
+"Brush": "Grainy pigment, crisp edges, few blooms",
+"Seal": "8×8, from your signature"
+}
+}

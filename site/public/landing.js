@@ -144,5 +144,8 @@
       if (best) press(tokensEl, tokensEl.querySelector('[data-id="' + best + '"]'));
     })
     .catch(function () {});
-  Promise.all([suns, market]).then(function () { show(true); });
+  // Never an empty phone: a calm day right away, then the live weather comes back from the sun.
+  var shown = false;
+  load("Clear").then(function (img) { if (!shown) ctx.drawImage(img, 0, 0, W, H); });
+  Promise.all([suns, market]).then(function () { shown = true; show(true); });
 })();
