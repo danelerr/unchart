@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unchart · Know the market without a chart</title>
-<meta name="description" content="A live wallpaper for Solana phones. Your wallet's signature paints a world no one else has, and the market sets its weather. Live from CoinGecko, proven on Solana.">
-<meta property="og:title" content="Unchart">
-<meta property="og:description" content="Know the market without a chart. Your signature paints the world; the market sets its weather.">
+<title>Unchart · The market, without the chart</title>
+<meta name="description" content="Personalize your Solana Seeker with a living watercolor wallpaper and widgets. Your token's day sets the weather, its week draws the mountains, and every time you look, the color comes back. Powered by CoinGecko.">
+<meta property="og:title" content="Unchart · The market, without the chart">
+<meta property="og:description" content="A living watercolor for your Seeker. Your token sets its weather; your wallet makes it one of a kind.">
+<meta property="og:image" content="https://unchart.parmelia.workers.dev/art/hero-valley-bloom.webp">
 <meta name="theme-color" content="#F3F2EE">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,7 +15,7 @@
 <style>
   :root {
     --bg: #F3F2EE; --ink: #16141A; --muted: #5C5963; --line: rgba(22, 20, 26, 0.12);
-    --sun: #A9ADB6; --glass: rgba(255, 255, 255, 0.55);
+    --sun: #A9ADB6; --glass: rgba(255, 255, 255, 0.58);
     --mono: "IBM Plex Mono", ui-monospace, monospace; --display: "Inter Tight", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
@@ -24,6 +25,7 @@
     background-image: repeating-linear-gradient(0deg, rgba(22, 20, 26, 0.022) 0 1px, transparent 1px 3px);
   }
   a { color: inherit; }
+  img { display: block; max-width: 100%; }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
   .label { font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 
@@ -38,77 +40,106 @@
   .chip { font: 500 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; background: var(--ink); color: #fff; padding: 9px 14px; border-radius: 4px; min-height: 36px; display: inline-flex; align-items: center; }
 
   /* Hero */
-  .hero { position: relative; min-height: calc(100svh - 60px); display: grid; align-items: center; overflow: hidden; }
-  #world { position: absolute; top: 0; right: -6vw; width: 70vw; height: 100%; display: block; }
-  .hero .wrap { position: relative; width: 100%; }
-  .copy { max-width: 640px; padding: 56px 0 120px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 26px; }
-  .tab { font: 500 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 7px 11px; border-radius: 3px; cursor: pointer; min-height: 34px; }
-  .tab[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
-  h1 { font: 800 clamp(44px, 6.4vw, 86px)/0.94 var(--display); letter-spacing: -0.035em; text-transform: uppercase; margin: 0; min-height: 2.9em; }
-  .cursor { display: inline-block; width: 0.08em; height: 0.82em; background: var(--ink); margin-left: 0.06em; vertical-align: -0.04em; animation: blink 1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  .lede { max-width: 30em; color: var(--muted); margin: 22px 0 30px; }
+  .hero { padding: 0; border-top: 0; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 40px; align-items: center; min-height: calc(100svh - 60px); padding-top: 40px; padding-bottom: 56px; }
+  h1 { font: 800 clamp(46px, 6.6vw, 92px)/0.93 var(--display); letter-spacing: -0.035em; text-transform: uppercase; margin: 18px 0 0; }
+  h1 em { font-style: normal; color: var(--muted); }
+  .lede { max-width: 31em; color: var(--muted); margin: 24px 0 30px; }
+  .lede b { color: var(--ink); font-weight: 500; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px; font: 500 13px var(--mono); text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px; font: 500 13px var(--mono); text-decoration: none; border: 0; cursor: pointer; color: inherit; }
   .btn.dark { background: var(--ink); color: #fff; }
   .btn.dark:hover { background: #2c2832; }
   .btn.ghost { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.5); }
   .btn.ghost:hover { border-color: var(--ink); }
+  .fine { margin-top: 14px; font-size: 12px; color: var(--muted); }
 
-  /* Try it: glass card over the world */
-  .try { position: absolute; right: 28px; bottom: 56px; width: min(380px, calc(100% - 56px)); padding: 18px; border-radius: 14px;
+  /* The phone: a real wallpaper rendered by the app's engine */
+  .stage { position: relative; display: flex; justify-content: flex-end; padding-right: 12px; }
+  .phone { position: relative; width: min(330px, 72vw); aspect-ratio: 720 / 1560; border-radius: 46px; padding: 11px; background: #121016;
+    box-shadow: 0 50px 90px -40px rgba(22, 20, 26, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  .phone canvas { width: 100%; height: 100%; display: block; border-radius: 36px; background: #d9d6cf; }
+  .phone .reading { position: absolute; left: 22px; right: 22px; bottom: 26px; padding: 12px 14px; border-radius: 22px; color: var(--ink);
+    background: rgba(255, 246, 234, 0.42); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+  .reading strong { display: block; font: 700 24px/1.05 var(--display); letter-spacing: -0.01em; }
+  .reading span { font: 500 12px var(--mono); }
+
+  /* The controls: glass card, live from CoinGecko */
+  .try { position: absolute; left: -36px; bottom: 120px; width: 262px; padding: 16px; border-radius: 16px; z-index: 2;
     background: var(--glass); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
-    border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: 0 30px 60px -30px rgba(22, 20, 26, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9); }
-  .tokens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 12px 0 14px; }
-  .token { text-align: left; font: 500 12px/1.3 var(--mono); padding: 8px 9px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.55); cursor: pointer; min-height: 44px; color: var(--ink); }
+    border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 30px 60px -30px rgba(22, 20, 26, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.9); }
+  .tokens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; }
+  .token, .scene { font: 500 12px/1.25 var(--mono); padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.6); cursor: pointer; min-height: 44px; color: var(--ink); text-align: left; }
   .token small { display: block; font-size: 11px; color: var(--muted); }
-  .token[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .token[aria-pressed="true"] small { color: rgba(255, 255, 255, 0.7); }
-  .slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
-  .slider input { width: 100%; accent-color: var(--ink); height: 32px; }
-  .status { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font: 500 12px var(--mono); }
-  .status b { font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
-  .status b i { width: 9px; height: 9px; background: var(--sun); display: inline-block; transition: background 0.6s; }
+  .token[aria-pressed="true"], .scene[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .token[aria-pressed="true"] small { color: rgba(255, 255, 255, 0.72); }
+  .scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .scene { text-align: center; min-height: 40px; }
+  .src { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+  .src a { color: var(--muted); }
+  .replay { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; min-height: 24px; }
 
-  /* How it works */
   section { padding: 110px 0; border-top: 1px solid var(--line); }
-  h2 { font: 800 clamp(34px, 4.6vw, 58px)/0.98 var(--display); letter-spacing: -0.03em; margin: 12px 0 18px; max-width: 14em; }
-  .sub { color: var(--muted); max-width: 40em; margin: 0 0 44px; }
-  .panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); }
-  .panel { padding: 22px; border-right: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
-  .panel:last-child { border-right: 0; }
-  .panel header { display: flex; justify-content: space-between; margin-bottom: 14px; }
-  .panel header span:first-child { font: 500 13px var(--mono); color: var(--muted); }
-  .panel canvas { width: 100%; aspect-ratio: 2 / 1; display: block; background: #121016; border-radius: 4px; }
-  .panel h3 { font: 700 21px/1.15 var(--display); letter-spacing: -0.015em; margin: 18px 0 8px; }
-  .panel p { margin: 0; color: var(--muted); font-size: 14px; }
+  h2 { font: 800 clamp(34px, 4.6vw, 58px)/0.98 var(--display); letter-spacing: -0.03em; margin: 12px 0 18px; max-width: 15em; text-transform: uppercase; }
+  .sub { color: var(--muted); max-width: 42em; margin: 0 0 46px; }
+
+  /* How it reads */
+  .weathers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); }
+  .weather { border-right: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
+  .weather:last-child { border-right: 0; }
+  .weather img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; object-position: 50% 5%; }
+  .weather div { padding: 18px 20px 22px; }
+  .weather h3 { font: 800 26px/1 var(--display); text-transform: uppercase; letter-spacing: -0.01em; margin: 6px 0 8px; display: flex; align-items: center; gap: 10px; }
+  .weather h3 i { width: 12px; height: 12px; display: inline-block; }
+  .weather p { margin: 0; color: var(--muted); font-size: 14px; }
+  .also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-top: 0; }
+  .also p { margin: 0; padding: 16px 20px; border-right: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .also p:last-child { border-right: 0; }
+  .also b { color: var(--ink); font-weight: 500; }
+
+  /* Yours alone */
+  .worlds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 28px; }
+  .world { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .world img { width: 100%; aspect-ratio: 360 / 780; object-fit: cover; border-radius: 12px; }
+  .world figcaption { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding-top: 4px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* On your Seeker */
+  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; align-items: start; }
+  .shot { margin: 0; }
+  .shot .frame { border-radius: 30px; padding: 8px; background: #121016; box-shadow: 0 30px 60px -36px rgba(22, 20, 26, 0.5); }
+  .shot .frame img { border-radius: 23px; width: 100%; }
+  .shot h3 { font: 700 19px/1.2 var(--display); margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .shot p { margin: 0; color: var(--muted); font-size: 14px; }
+  .widgets { display: grid; gap: 16px; padding: 22px; border-radius: 30px; background: #2a2533; }
+  .widgets img.window { border-radius: 26px; }
+  .widgets img.seal { width: 46%; border-radius: 50%; justify-self: center; }
 
   /* Under the hood */
   .specs { border: 1px solid var(--line); }
-  .spec { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 18px 22px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
+  .spec { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; padding: 18px 22px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
   .spec:last-child { border-bottom: 0; }
   .spec p { margin: 0; }
   .spec code { font: 500 13px var(--mono); overflow-wrap: anywhere; }
   .ok { color: #2F6B45; }
 
   .end { text-align: center; padding: 120px 0 90px; }
-  .end h2 { margin: 12px auto 28px; text-transform: uppercase; }
+  .end h2 { margin: 12px auto 28px; }
   .end .actions { justify-content: center; }
   footer { border-top: 1px solid var(--line); }
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 30px; padding-top: 26px; padding-bottom: 40px; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 30px; padding-top: 26px; padding-bottom: 40px; font-size: 13px; color: var(--muted); }
 
-  @media (max-width: 900px) {
-    #world { right: -30vw; width: 120vw; opacity: 0.55; }
-    .try { position: relative; right: auto; bottom: auto; width: auto; margin: -70px 0 40px; }
-    .copy { padding-bottom: 40px; }
-    .hero { min-height: auto; }
+  @media (max-width: 960px) {
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); min-height: auto; padding-top: 32px; }
+    .stage { flex-direction: column; align-items: center; gap: 18px; padding-right: 0; }
+    .try { position: relative; left: auto; bottom: auto; width: min(380px, 100%); }
     .bar nav { display: none; }
-    .panels { grid-template-columns: minmax(0, 1fr); }
-    .panel { border-right: 0; border-bottom: 1px solid var(--line); }
+    .weathers, .also { grid-template-columns: minmax(0, 1fr); }
+    .weather, .also p { border-right: 0; border-bottom: 1px solid var(--line); }
+    .worlds { grid-template-columns: minmax(0, 1fr); }
+    .shots { grid-template-columns: minmax(0, 1fr); max-width: 380px; margin: 0 auto; }
     .spec { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   }
-  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
 </style>
 </head>
 <body>
@@ -116,91 +147,105 @@
   <div class="wrap">
     <a class="word" href="/" aria-label="Unchart home">UNCHART<i aria-hidden="true" id="word-sun"></i></a>
     <nav aria-label="Sections">
-      <a href="#how">How it works</a><a href="#hood">Solana</a><a href="#hood">CoinGecko</a><a href="https://github.com/danelerr/unchart">GitHub</a>
+      <a href="#read">How it reads</a><a href="#yours">Yours alone</a><a href="#seeker">On your Seeker</a><a href="#hood">Under the hood</a>
     </nav>
     <a class="chip" href="/unchart.apk" download>Download APK ↓</a>
   </div>
 </header>
 
 <main>
-  <section class="hero" aria-label="Unchart" style="border-top: 0; padding: 0">
-    <canvas id="world" role="img" aria-label="A landscape drawn in small squares: mountains, drifting mist and a sun whose height and color follow the market"></canvas>
+  <section class="hero" aria-label="Unchart">
     <div class="wrap">
-      <div class="copy">
-        <div class="tabs" role="tablist" aria-label="What Unchart is">
-          <button class="tab" role="tab" aria-selected="true">Live market</button>
-          <button class="tab" role="tab" aria-selected="false">Signed by you</button>
-          <button class="tab" role="tab" aria-selected="false">On Solana</button>
-          <button class="tab" role="tab" aria-selected="false">Home screen</button>
-          <button class="tab" role="tab" aria-selected="false">Open source</button>
-        </div>
-        <h1 aria-live="polite"><span id="headline">Know the market without a chart.</span><span class="cursor" aria-hidden="true"></span></h1>
-        <p class="lede" id="lede">A live wallpaper for Solana phones. Your wallet's signature paints a world no one else has; the market sets its weather. Fog when your token falls, sun when it rises.</p>
+      <div>
+        <span class="label">For Solana Seeker · live wallpaper + widgets</span>
+        <h1>The market, <em>without</em> the chart.</h1>
+        <p class="lede">Personalize your Seeker with a living watercolor. <b>Your token's day sets the weather, its week draws the far mountains, and every time you look, the color comes back.</b> Sign once with your wallet and the world is yours alone.</p>
         <div class="actions">
           <a class="btn dark" href="/unchart.apk" download>↓ Download for Android</a>
           <a class="btn ghost" href="https://github.com/danelerr/unchart">→ Read the code</a>
         </div>
+        <p class="fine">Android 13+ · built for Solana Seeker · devnet test build · market data by CoinGecko</p>
       </div>
-    </div>
-    <div class="try" aria-label="Try it">
-      <div class="label">// Try it · live from CoinGecko</div>
-      <div class="tokens" id="tokens"></div>
-      <div class="slider">
-        <span class="label">Be the market</span>
-        <input type="range" id="market" min="-8" max="8" step="0.1" value="0" aria-label="24 hour change, percent">
-        <span class="label" id="market-value">0.0%</span>
+
+      <div class="stage">
+        <div class="phone">
+          <canvas id="screen" width="720" height="1560" role="img" aria-label="A watercolor landscape. Its weather follows the selected token's last 24 hours."></canvas>
+          <div class="reading" aria-live="polite"><strong id="mood">Clear</strong><span id="line">Reading the market…</span></div>
+        </div>
+        <div class="try">
+          <span class="label">Follow a token · live</span>
+          <div class="tokens" id="tokens"></div>
+          <span class="label">Scene</span>
+          <div class="scenes" id="scenes"></div>
+          <div class="src"><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a><button class="replay" id="replay" type="button">Replay</button></div>
+        </div>
       </div>
-      <div class="status"><b><i id="status-sun"></i><span id="status-mood">Clear</span></b><span id="status-line">Reading the market…</span></div>
     </div>
   </section>
 
-  <section id="how">
+  <section id="read">
     <div class="wrap">
-      <div class="label">// How it works</div>
-      <h2>Sign once. Glance forever.</h2>
-      <p class="sub">No charts, no numbers to read. One signature paints your world; the market paints the weather on top of it, and Solana keeps the moments you want to remember.</p>
-      <div class="panels">
-        <article class="panel">
-          <header><span>01</span><span class="label">Sign</span></header>
-          <canvas id="p-sign" aria-hidden="true"></canvas>
-          <h3>Your signature paints the world.</h3>
-          <p>Ed25519 signatures are deterministic: the same wallet always paints the same landscape, on any phone, with nothing stored on a server.</p>
-        </article>
-        <article class="panel">
-          <header><span>02</span><span class="label">Glance</span></header>
-          <canvas id="p-glance" aria-hidden="true"></canvas>
-          <h3>The market sets the weather.</h3>
-          <p>A 5% day is the full swing. The chart's last point becomes your sun: low and grey when it falls, high and warm when it rises.</p>
-        </article>
-        <article class="panel">
-          <header><span>03</span><span class="label">Freeze</span></header>
-          <canvas id="p-freeze" aria-hidden="true"></canvas>
-          <h3>Moments live on Solana.</h3>
-          <p>One tap keeps the moment on chain. Unchart's own program proves the world is yours, and Unchart pays the fees.</p>
-        </article>
+      <span class="label">How it reads</span>
+      <h2>Glance. Know. Move on.</h2>
+      <p class="sub">No candles, no red numbers shouting at you. The weather is the last 24 hours of the token you follow, read from CoinGecko. You learn it in a day.</p>
+      <div class="weathers">
+        <article class="weather"><img src="/art/hero-valley-mist.webp" alt="The same landscape drained to grey, the sun sinking into fog" loading="lazy"><div><span class="label">Down 1% or more</span><h3><i style="background:#A9ADB6"></i>Foggy</h3><p>The color drains to grey and the sun sinks into the fog.</p></div></article>
+        <article class="weather"><img src="/art/hero-valley-clear.webp" alt="The landscape in calm colors under a pale violet sun" loading="lazy"><div><span class="label">Within 1%</span><h3><i style="background:#7C7FAE"></i>Clear</h3><p>A calm day. Nothing to look at twice.</p></div></article>
+        <article class="weather"><img src="/art/hero-valley-bloom.webp" alt="The landscape in full color under a high orange sun" loading="lazy"><div><span class="label">Up 1% or more</span><h3><i style="background:#F08A4B"></i>Sunny</h3><p>Color floods back; the sun climbs and burns orange.</p></div></article>
+      </div>
+      <div class="also">
+        <p><b>The far mountains</b> are the token's last 7 days: CoinGecko's sparkline, drawn as a ridge.</p>
+        <p><b>Rain</b> means the last hour moved fast.</p>
+        <p><b>Every time you look</b>, the world starts grey and the color comes back from the sun: quick and warm when the token is up, slow and cold when it is down.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="yours">
+    <div class="wrap">
+      <span class="label">Yours alone</span>
+      <h2>Your wallet paints it.</h2>
+      <p class="sub">Pick a token and a scene. Then sign one plain-text message with your Seeker wallet: the signature picks the palette, the shape of the land and where the sun sits. Same wallet, same world, on any phone. Nothing is stored on a server, and no two wallets get the same painting.</p>
+      <div class="worlds">
+        <figure class="world"><img src="/art/world0-valley.webp" alt="Valley in a violet world" loading="lazy"><img src="/art/world0-coast.webp" alt="Coast in a violet world" loading="lazy"><img src="/art/world0-dunes.webp" alt="Dunes in a violet world" loading="lazy"><figcaption>Wallet A</figcaption></figure>
+        <figure class="world"><img src="/art/world1-valley.webp" alt="Valley in a rose world" loading="lazy"><img src="/art/world1-coast.webp" alt="Coast in a rose world" loading="lazy"><img src="/art/world1-dunes.webp" alt="Dunes in a rose world" loading="lazy"><figcaption>Wallet B</figcaption></figure>
+        <figure class="world"><img src="/art/world2-valley.webp" alt="Valley in an ochre world" loading="lazy"><img src="/art/world2-coast.webp" alt="Coast in an ochre world" loading="lazy"><img src="/art/world2-dunes.webp" alt="Dunes in an ochre world" loading="lazy"><figcaption>Wallet C</figcaption></figure>
+        <figure class="world"><img src="/art/world3-valley.webp" alt="Valley in a green world" loading="lazy"><img src="/art/world3-coast.webp" alt="Coast in a green world" loading="lazy"><img src="/art/world3-dunes.webp" alt="Dunes in a green world" loading="lazy"><figcaption>Wallet D</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="seeker">
+    <div class="wrap">
+      <span class="label">On your Seeker</span>
+      <h2>Wallpaper, widgets, lock screen.</h2>
+      <p class="sub">Screens from the app as it runs today.</p>
+      <div class="shots">
+        <figure class="shot"><div class="frame"><img src="/shots/app.webp" alt="Unchart app: Sunny, JUP up 4.2% in 24 hours, the far mountains are JUP's last 7 days, scene Valley, Set as wallpaper" loading="lazy"></div><h3>Today, in one word</h3><p>The weather, your token and your scene on liquid glass. Set it as your wallpaper in one tap.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/tokens.webp" alt="Token picker with SOL, SKR, JUP, BONK, WIF and BTC, their 24 hour and 7 day changes and weather" loading="lazy"></div><h3>Slide to preview</h3><p>Drag a drop of glass across tokens: the world takes each one's weather before you choose.</p></figure>
+        <figure class="shot"><div class="widgets"><img class="window" src="/shots/widget-window.webp" alt="Window widget: Sunny, JUP plus 4.2% in 24 hours, CoinGecko, December 13, 02:27" loading="lazy"><img class="seal" src="/shots/widget-seal.webp" alt="Seal widget: JUP plus 4.2%, 24 hours, CoinGecko" loading="lazy"></div><h3>Widgets that tell the time of the reading</h3><p>Window and Seal on the home screen, and on lock screens that support widgets.</p></figure>
       </div>
     </div>
   </section>
 
   <section id="hood">
     <div class="wrap">
-      <div class="label">// Under the paint</div>
-      <h2>Every pixel is math.</h2>
-      <p class="sub">No generated images. The phone computes the world from your signature and the market, with a shader on the GPU.</p>
+      <span class="label">Under the hood</span>
+      <h2>Real data, real chain, light on battery.</h2>
       <div class="specs">
-        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ</code></a> · checks the owner's signature with Solana's native Ed25519 verifier and keeps every frozen moment. <span class="ok">8 of 8 devnet tests pass, 5 cheating attempts rejected.</span></p></div>
-        <div class="spec"><span class="label">CoinGecko</span><p>Live 24 h and 1 h changes for SOL, SKR, JUP, BONK, WIF and BTC, through a Worker that keeps the API key off the phone.</p></div>
-        <div class="spec"><span class="label">Seeker</span><p>Native Android with Seeker Connect. Your .skr name signs the painting; Seeker Genesis holders get a sun rimmed in gold. Verified identity in the wallet.</p></div>
-        <div class="spec"><span class="label">Home screen</span><p>Live wallpaper plus Window and Seal widgets. It moves for a moment when you unlock, then rests; still in Battery Saver.</p></div>
-        <div class="spec"><span class="label">Open source</span><p><a href="https://github.com/danelerr/unchart">github.com/danelerr/unchart</a> · Kotlin, AGSL, Rust, Cloudflare Workers.</p></div>
+        <div class="spec"><span class="label">CoinGecko API</span><p>Prices, 1 h, 24 h and 7 d changes, the 7-day sparkline and icons from <code>/coins/markets</code>, through a Cloudflare Worker that keeps the key out of the app and caches for a minute.</p></div>
+        <div class="spec"><span class="label">Seeker Connect</span><p>Mobile Wallet Adapter: one plain-text message, signed once; the wallet shows Unchart as verified through Digital Asset Links. Your <code>.skr</code> name signs the painting; Seeker Genesis holders get a gold sun.</p></div>
+        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXk…NWwZ</code></a> on devnet. "Freeze this moment" stores the reading on chain and proves the world's seed came from your signature with the native Ed25519 verifier. Unchart pays the fee. <span class="ok">8 of 8 devnet tests pass.</span></p></div>
+        <div class="spec"><span class="label">Watercolor engine</span><p>AGSL shaders on the GPU: wet edges, blooms, granulation. The painting is made once and kept; the color coming back is a cheap pass over it, and nothing moves in Battery Saver or when the phone runs hot.</p></div>
+        <div class="spec"><span class="label">Open source</span><p><a href="https://github.com/danelerr/unchart">github.com/danelerr/unchart</a> · Kotlin, Jetpack Compose, AGSL, Rust, Cloudflare Workers.</p></div>
       </div>
     </div>
   </section>
 
   <section class="end">
     <div class="wrap">
-      <div class="label">// Unchart your phone</div>
-      <h2>Stop reading charts. Read the sky.</h2>
+      <span class="label">Unchart</span>
+      <h2>Make your Seeker yours.</h2>
       <div class="actions">
         <a class="btn dark" href="/unchart.apk" download>↓ Download for Android</a>
         <a class="btn ghost" href="https://github.com/danelerr/unchart">→ GitHub</a>
@@ -210,13 +255,11 @@
 </main>
 
 <footer>
-  <div class="wrap label">
-    <span>Market data by <a href="https://www.coingecko.com">CoinGecko</a></span>
-    <span>Long Tail · CoinGecko × Superteam · Seeker Mobile Apps</span>
-    <span>Android 13+ · Solana devnet</span>
+  <div class="wrap">
+    <span>Unchart · built for the Seeker Mobile Apps track of Long Tail</span>
+    <span><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a> · for display, not financial advice</span>
   </div>
 </footer>
-
-<script src="/landing.js" defer></script>
+<script src="/landing.js"></script>
 </body>
 </html>
