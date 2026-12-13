@@ -379,6 +379,13 @@ fun sealCenter(width: Float, height: Float): Pair<Float, Float> = width * 0.855f
 /** The seal's side, in pixels. */
 fun sealSize(width: Float): Float = width * 0.088f
 
+/**
+ * How much of the screen's resolution the watercolor is painted at, in the app and on the wallpaper. Its washes are
+ * soft, so half the resolution looks the same at a quarter of the GPU work (POCO X3 NFC, Adreno 618: ~970 ms for a
+ * full-resolution painting, ~260 ms at half).
+ */
+const val PAINT_SCALE = 0.5f
+
 /** Keeps one RuntimeShader and feeds it a world, a weather, the week's horizon and the clock. */
 class WorldPainter {
     val shader = RuntimeShader(WORLD_SHADER)

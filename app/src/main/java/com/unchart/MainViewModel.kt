@@ -94,6 +94,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private var seekerFor: String? = null
+
+    /**
+     * Widgets can't be seen while the app is open, and painting them shares the render thread with the app, so they
+     * are repainted when the user leaves (see [leaving]) instead of in the middle of a transition.
+     */
+    private var widgetsChanged = false
+
+    fun leaving() {
+        if (!widgetsChanged) return
+        widgetsChanged = false
+        Widgets.refreshLater(getApplication())
+    }
     private var marketJob: Job? = null
     private var tokenJob: Job? = null
 
@@ -120,7 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (_uiState.value.address != address) return@launch
             store.keepSeeker(address, identity)
-            Widgets.refresh(getApplication())
+            widgetsChanged = true
             _uiState.update { it.copy(seeker = identity) }
         }
     }
@@ -139,7 +151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val coin = MarketClient.current(store, MARKET_TTL_MS, force)
             if (coin != null && store.accept(coin)) {
                 _uiState.update { it.copy(coin = coin, offline = false, refreshing = false) }
-                Widgets.refresh(getApplication())
+                widgetsChanged = true
             } else {
                 _uiState.update { it.copy(offline = requested == store.coinId, refreshing = false) }
             }
@@ -220,7 +232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.accept(coin, selected = true)
         _uiState.update { it.copy(coin = store.coin, choosingToken = false, preview = null, searching = false,
             offline = false, refreshing = false, message = null) }
-        viewModelScope.launch { Widgets.refresh(getApplication()) }
+        widgetsChanged = true
     }
 
     /** Like runCatching, except that cancellation stays cancellation: a replaced request never reports an error. */
@@ -249,7 +261,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true, signature = signature, registered = false) }
             loadSeeker(address)
             recoverRegistration(address)
-            Widgets.refresh(getApplication())
+            widgetsChanged = true
         }
     }
 
@@ -307,7 +319,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun showDemo(index: Int) {
         val dna = WorldDna.demo(index)
         store.save(dna, address = null, demoIndex = index)
-        viewModelScope.launch { Widgets.refresh(getApplication()) }
+        widgetsChanged = true
         _uiState.update { it.copy(dna = dna, address = null, seeker = null, demoIndex = index, justPainted = true, message = null) }
     }
 
@@ -366,7 +378,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         seekerFor = null
         store.clear()
         _uiState.update { UiState() }
-        Widgets.refresh(getApplication())
+        widgetsChanged = true
         refreshMarket(force = true)
     }
 

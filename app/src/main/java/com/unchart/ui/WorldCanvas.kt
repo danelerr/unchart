@@ -16,9 +16,15 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import com.unchart.world.Develop
+import com.unchart.world.PAINT_SCALE
 import com.unchart.world.RainPainter
 import com.unchart.world.Reveal
 import com.unchart.world.Weather
@@ -75,32 +81,54 @@ fun WorldCanvas(
         }
     }
 
+    // The whole world (the watercolor, the rain and the reveal or color-returning effect) is drawn at PAINT_SCALE of
+    // the screen and shown at full size: the watercolor is soft, so it looks the same for a fraction of the GPU work
+    // (measured on a POCO X3 NFC, Adreno 618: painting at full resolution took ~970 ms of GPU, at half ~260 ms).
     Box(
-        modifier.graphicsLayer {
-            val shown = reveal()
-            val progress = develop()
-            renderEffect = when {
-                shown < 1f -> {
-                    revealer.uniforms(size.width, size.height, shown)
-                    RenderEffect.createRuntimeShaderEffect(revealer.shader, "image").asComposeRenderEffect()
+        modifier.layout { measurable, constraints ->
+            val w = constraints.maxWidth
+            val h = constraints.maxHeight
+            val sw = (w * PAINT_SCALE).roundToInt().coerceAtLeast(1)
+            val sh = (h * PAINT_SCALE).roundToInt().coerceAtLeast(1)
+            val world = measurable.measure(Constraints.fixed(sw, sh))
+            layout(w, h) {
+                world.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = w / sw.toFloat()
+                    scaleY = h / sh.toFloat()
+                    val shown = reveal()
+                    val progress = develop()
+                    renderEffect = when {
+                        shown < 1f -> {
+                            revealer.uniforms(size.width, size.height, shown)
+                            RenderEffect.createRuntimeShaderEffect(revealer.shader, "image").asComposeRenderEffect()
+                        }
+                        progress < 1f -> {
+                            developer.uniforms(size.width, size.height, Develop.sunPixels(dna, weather, size.width, size.height), progress, warmth)
+                            RenderEffect.createRuntimeShaderEffect(developer.shader, "image").asComposeRenderEffect()
+                        }
+                        else -> null
+                    }
+                    // Offscreen, so the layer is rasterized at its own (reduced) size and scaled up as one image.
+                    compositingStrategy = CompositingStrategy.Offscreen
                 }
-                progress < 1f -> {
-                    developer.uniforms(size.width, size.height, Develop.sunPixels(dna, weather, size.width, size.height), progress, warmth)
-                    RenderEffect.createRuntimeShaderEffect(developer.shader, "image").asComposeRenderEffect()
-                }
-                else -> null
             }
         },
     ) {
+        // The painting's drawing is kept while what it paints is the same. A new drawing function, even with the same
+        // data, re-records the layer and runs the whole watercolor shader again.
+        val paint: DrawScope.() -> Unit = remember(dna, weather, genesis, horizon, sealed) {
+            {
+                // Still: no clock, and no rain (the rain layer drawn over it has the streaks).
+                painter.update(dna, weather.copy(rain = 0f), size.width, size.height, 0f, genesis, horizon, sealed)
+                drawRect(brush)
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawBehind {
-                    // Still: no clock, and no rain (the rain layer drawn over it has the streaks).
-                    painter.update(dna, weather.copy(rain = 0f), size.width, size.height, 0f, genesis, horizon, sealed)
-                    drawRect(brush)
-                },
+                .drawBehind(paint),
         )
         if (weather.rain > 0.01f) {
             Box(

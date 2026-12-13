@@ -76,6 +76,11 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshMarket()
     }
 
+    override fun onStop() {
+        super.onStop()
+        viewModel.leaving()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

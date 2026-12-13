@@ -40,3 +40,11 @@ class MarketWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
     }
 }
+
+/** Repaints the widgets after the app changed what they show (see [Widgets.refreshLater]). */
+class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        Widgets.refresh(applicationContext)
+        return Result.success()
+    }
+}

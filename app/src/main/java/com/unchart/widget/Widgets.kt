@@ -255,6 +255,14 @@ object Widgets {
 
     fun installed(context: Context): Boolean = placed(context).isNotEmpty()
 
+    /** Repaints the widgets soon, as background work that outlives the screen that asked for it. */
+    fun refreshLater(context: Context) {
+        androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+            "unchart-widgets", androidx.work.ExistingWorkPolicy.REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build(),
+        )
+    }
+
     suspend fun refresh(context: Context) {
         val kinds = placed(context)
         if (kinds.isEmpty()) return

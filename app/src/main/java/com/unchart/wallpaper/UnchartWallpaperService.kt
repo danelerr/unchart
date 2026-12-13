@@ -25,6 +25,7 @@ import com.unchart.market.MarketWeather
 import com.unchart.widget.Widgets
 import com.unchart.world.Develop
 import com.unchart.world.Mood
+import com.unchart.world.PAINT_SCALE
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 import com.unchart.world.WorldPainter
@@ -188,15 +189,21 @@ class UnchartWallpaperService : WallpaperService() {
             val genesis = seeker?.isGenesis == true
             val key = listOf(dna, to, horizon?.contentHashCode(), genesis, signed, width, height)
             paintingShader?.takeIf { key == paintingKey }?.let { return it }
-            painter.update(dna, to, width.toFloat(), height.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed)
+            // Painted at PAINT_SCALE and drawn back at full size with linear filtering, like in the app.
+            val pw = (width * PAINT_SCALE).toInt().coerceAtLeast(1)
+            val ph = (height * PAINT_SCALE).toInt().coerceAtLeast(1)
+            painter.update(dna, to, pw.toFloat(), ph.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed)
             val picture = Picture()
-            picture.beginRecording(width, height).drawPaint(paintPaint)
+            picture.beginRecording(pw, ph).drawPaint(paintPaint)
             picture.endRecording()
             // The previous image is left to the garbage collector: a frame still in flight may be reading it.
-            val bitmap = Bitmap.createBitmap(picture, width, height, Bitmap.Config.HARDWARE)
+            val bitmap = Bitmap.createBitmap(picture, pw, ph, Bitmap.Config.HARDWARE)
             painting = bitmap
             paintingKey = key
-            return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { paintingShader = it }
+            return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                filterMode = BitmapShader.FILTER_MODE_LINEAR
+                setLocalMatrix(android.graphics.Matrix().apply { setScale(width / pw.toFloat(), height / ph.toFloat()) })
+            }.also { paintingShader = it }
         }
 
         override fun onDestroy() {
