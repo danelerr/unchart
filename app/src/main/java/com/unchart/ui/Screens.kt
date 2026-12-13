@@ -1,6 +1,7 @@
 package com.unchart.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -75,6 +77,9 @@ import com.unchart.world.WorldDna
 
 /** Where the intro hands over to the painting: the seal is formed and starts flying to its place. */
 private const val SEAL_FORMED = 0.6f
+
+/** A new token's squares start with the first ones already on the paper, never on a blank page. */
+private const val SWAP_START = 0.1f
 
 private val Serif = Fraunces
 private val Mono = PlexMono
@@ -174,7 +179,7 @@ fun WorldScreen(
     onOpenUrl: (String) -> Unit,
     onAddWidget: (Boolean) -> Unit,
     onPaint: () -> Unit,
-    onPreview: (Mood?) -> Unit,
+    onPreview: (Double?) -> Unit,
     onRefresh: () -> Unit,
     onStorySkip: () -> Unit,
     onHowItWorks: () -> Unit,
@@ -208,7 +213,7 @@ fun WorldScreen(
     val shownCoin = held ?: state.coin
 
     val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
-    val target = state.preview?.let(Weather::of) ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
+    val target = state.preview?.let { MarketWeather.weather(it) } ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
     // The weather and the week change at once: the watercolor is painted once per change, never frame by frame
     // (measured on an S23: blending them repainted it every frame, ~73 ms each). The transition is the cheap
     // "color comes back" effect below.
@@ -257,21 +262,30 @@ fun WorldScreen(
         }
         onRevealDone() // shows what the signature made, or the explanation the first time
     }
-    // Opening the app, changing the scene, choosing a token or previewing a weather: the color comes back from the
-    // sun, as on the wallpaper. Sliding across tokens in the sheet only swaps the painting, so it stays light.
+    // Each animation means one thing. New data (a new world, another sample, another token): the squares of data
+    // turn into pigment. The same world seen again (opening the app, a "what if" preview): the color comes back from
+    // the sun, as on the wallpaper. Both are drawn over the stored painting, never by repainting it.
     val develop = remember { Animatable(1f) }
-    val shownMood = state.preview ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
+    // The squares for a new token. Set to 0 in the same frame the world takes the token (when the sheet has left), so
+    // the finished painting never flashes before them; read only while drawing.
+    var swap by remember { mutableFloatStateOf(1f) }
+    val shownMood = state.preview?.let { MarketWeather.mood(it) } ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
     val reading = Triple(dna, shownCoin?.id, state.preview)
     LaunchedEffect(reading) {
         if (state.justPainted) return@LaunchedEffect
-        develop.snapTo(0f)
-        develop.animateTo(1f, tween((Develop.seconds(shownMood) * 1000).toInt(), easing = FastOutSlowInEasing))
+        if (swap < 1f) {
+            develop.snapTo(1f)
+            animate(SWAP_START, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
+        } else {
+            develop.snapTo(0f)
+            develop.animateTo(1f, tween((Develop.seconds(shownMood) * 1000).toInt(), easing = FastOutSlowInEasing))
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { reveal.value }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
-                develop = { develop.value }, warmth = shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed)
+            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { minOf(reveal.value, swap) }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
+                develop = { develop.value }, warmth = state.preview?.let { MarketWeather.score(it) } ?: shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed)
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
@@ -328,13 +342,15 @@ fun WorldScreen(
                             style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.85f)),
                         )
                     }
+                    Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onHowItWorks), contentAlignment = Alignment.CenterStart) {
+                        Text("Why am I seeing this? ›", style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = fg))
+                    }
                     if (state.offline || state.coin?.let { MarketWeather.isStale(it) } == true) {
                         TextAction(if (state.refreshing) "Refreshing…" else if (state.coin == null) "No connection · Retry" else "Saved reading · Refresh", fg, onClick = onRefresh)
                     }
                     GlassButton("Set as wallpaper", panelBackdrop, onSetWallpaper, Modifier.padding(top = 8.dp), dark = dark)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextAction("Widgets", fg) { showWidgets = true }
-                        TextAction("What am I seeing?", fg, onClick = onHowItWorks)
                         if (state.demoIndex != null) TextAction("Another", fg, onClick = onNextDemo)
                         else if (!state.freezing) TextAction(if (state.registered) "Freeze" else "Put on Solana", fg, onClick = onAskFreeze)
                     }
@@ -367,9 +383,12 @@ fun WorldScreen(
             }
         }
         if (state.showingGuide) {
-            ExplainOverlay(state, dna, shown, horizon, liveMood, sealed = signed, onPreview = onPreview, onClose = onStorySkip)
+            ExplainOverlay(state, dna, shown, horizon, sealed = signed, onPreview = onPreview, onClose = onStorySkip)
         }
-        Presence(if (state.choosingToken) Unit else null, onGone = { held = null }) { _, progress ->
+        Presence(if (state.choosingToken) Unit else null, onGone = {
+            if (held?.id != state.coin?.id) swap = SWAP_START
+            held = null
+        }) { _, progress ->
             TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
                 onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched)
         }

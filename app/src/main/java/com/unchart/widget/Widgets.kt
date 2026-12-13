@@ -134,7 +134,8 @@ class WindowWidget : GlanceAppWidget() {
                         if (!compact && coin != null) {
                             Text(world.mood.label, style = TextStyle(color = onGround, fontSize = 21.sp, fontFamily = FontFamily.Serif))
                         }
-                        Text(coin?.let(MarketWeather::line) ?: "Open Unchart",
+                        // With room, the reason in words ("MON rose 6.2% in 24 hours"); small, just the numbers.
+                        Text(coin?.let { if (compact) MarketWeather.line(it) else MarketWeather.because(it) } ?: "Open Unchart",
                             style = TextStyle(color = onGround, fontSize = if (compact) 11.sp else 13.sp))
                         if (coin != null) {
                             val source = if (compact) "CoinGecko" else "CoinGecko · ${MarketWeather.time(coin)}"

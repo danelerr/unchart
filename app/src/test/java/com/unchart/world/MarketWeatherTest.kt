@@ -59,4 +59,22 @@ class MarketWeatherTest {
         assertEquals(0xFF00FF00.toInt(), rotateHue(red, 120f))
         assertEquals(red, rotateHue(rotateHue(red, 25f), -25f))
     }
+
+    @Test
+    fun theReasonInWordsMatchesTheWeather() {
+        assertTrue(MarketWeather.why(coin(6.2)).startsWith("Sunny, because SKR rose 6.2%"))
+        assertTrue(MarketWeather.why(coin(-3.1)).startsWith("Foggy, because SKR fell 3.1%"))
+        assertTrue(MarketWeather.why(coin(0.4)).startsWith("Clear, because SKR moved less than 1%"))
+        assertTrue(MarketWeather.why(coin(0.4, hour = 2.0)).contains("rain is falling"))
+        assertEquals("SKR rose 6.2% in 24 hours", MarketWeather.because(coin(6.2)))
+    }
+
+    @Test
+    fun aWhatIfDayHasTheSameWeatherAsARealOne() {
+        assertEquals(MarketWeather.weather(coin(-2.0)), MarketWeather.weather(-2.0))
+        assertEquals(MarketWeather.weather(coin(2.0)), MarketWeather.weather(2.0))
+        // SKR at 0.01 after +10%: had it fallen 2% instead, it would be at 0.01 / 1.10 * 0.98.
+        val up = Coin("seeker", "SKR", 0.011, 0.0, 10.0, fetchedAt = 1L)
+        assertEquals(0.011 / 1.10 * 0.98, MarketWeather.priceIf(up, -2.0), 1e-12)
+    }
 }

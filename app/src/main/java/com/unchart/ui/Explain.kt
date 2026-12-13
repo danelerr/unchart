@@ -46,7 +46,6 @@ import com.unchart.UiState
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
 import com.unchart.world.Land
-import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 import com.unchart.world.sealCenter
@@ -171,7 +170,7 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
         if (dna.hand.blooms > 0.6f) "many blooms" else if (dna.hand.blooms < 0.3f) "few blooms" else null,
     ).filterNotNull().joinToString(", ").replaceFirstChar { it.uppercase() }
     return listOf(
-        "Colors" to "${dna.palette.name}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
+        "Colors" to "${dna.palette.name}${if (dna.palette.night) " (a night world)" else ""}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
         "Land" to land,
         "Mountains" to mountains,
         "Sky" to sky.replace("  ", " "),
@@ -180,9 +179,13 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
     )
 }
 
+/** The "what if" days a preview can show: the token falls 2%, stays flat or rises 2% in 24 hours. */
+private val WhatIf = listOf(-2.0 to "falls 2%", 0.0 to "stays flat", 2.0 to "rises 2%")
+
 /**
- * "What am I seeing?": labels drawn on the painting itself, pointing at what each part means. The far ridge gets a
- * dotted line that traces the token's last 7 days, from "7 days ago" to "now".
+ * "Why am I seeing this?": first the reason in words, from today's CoinGecko numbers; then numbered marks on the
+ * painting itself (the far ridge gets a dotted line that traces the token's last 7 days); then "what if" previews of
+ * the same world on another day.
  */
 @Composable
 fun ExplainOverlay(
@@ -190,14 +193,12 @@ fun ExplainOverlay(
     dna: WorldDna,
     weather: Weather,
     horizon: FloatArray?,
-    live: Mood,
     sealed: Boolean,
-    onPreview: (Mood?) -> Unit,
+    onPreview: (Double?) -> Unit,
     onClose: () -> Unit,
 ) {
     val coin = state.coin
-    val mood = state.preview ?: live
-    val symbol = coin?.symbol ?: "Your token"
+    val symbol = coin?.symbol ?: "your token"
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.copy(alpha = 0.18f))) {
         val w = constraints.maxWidth.toFloat()
@@ -240,26 +241,38 @@ fun ExplainOverlay(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ink.copy(alpha = 0.86f))
                 .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            Legend("1", "Today: $symbol ${coin?.let(MarketWeather::change) ?: ""} in 24 hours", "A high, warm sun means it is up; a low, grey one, down. Color is the day too: vivid when up, foggy when down.")
-            if (ridge != null) Legend("2", "$symbol's last 7 days", "The far mountains are its price line, from CoinGecko.")
+            Text(
+                coin?.let(MarketWeather::why) ?: "A sample world. Follow a token and its market sets the weather.",
+                Modifier.padding(bottom = 8.dp),
+                style = TextStyle(fontFamily = Fraunces, fontSize = 18.sp, lineHeight = 24.sp, color = Paper),
+            )
+            Legend("1", "Today: ${coin?.symbol ?: "the token"} ${coin?.let(MarketWeather::change) ?: ""} in 24 hours", "A high, warm sun means it is up; a low, grey one, down. Color is the day too: vivid when up, foggy when down.")
+            if (ridge != null) Legend("2", "${coin?.symbol ?: "Its"}'s last 7 days", "The far mountains are its price line, from CoinGecko.")
             if (sealed) Legend("3", "Your wallet's seal", "Made from your signature, like a painter's seal. Only your wallet has it.")
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Mood.entries.forEach { item ->
-                    val active = item == mood
-                    TextChip(if (active) "• ${item.label}" else item.label, active) {
-                        onPreview(if (item == live && coin != null) null else item)
+            if (dna.palette.night) {
+                Text(
+                    if (sealed) "Your wallet painted a night world. It doesn't follow the clock." else "A night world: it comes from the signature, not the clock.",
+                    Modifier.padding(top = 2.dp, start = 22.dp),
+                    style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
+                )
+            }
+            if (coin != null) {
+                Text("What if ${coin.symbol}…", Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    WhatIf.forEach { (change, label) ->
+                        val active = state.preview == change
+                        TextChip(if (active) "• $label" else label, active) { onPreview(if (active) null else change) }
                     }
                 }
+                Text(
+                    state.preview?.let { change ->
+                        val what = WhatIf.first { it.first == change }.second.replace("falls", "fell").replace("stays", "stayed").replace("rises", "rose")
+                        "A preview: if ${coin.symbol} $what today (about ${MarketWeather.price(MarketWeather.priceIf(coin, change))}), your world would look like this. The real weather always comes from CoinGecko."
+                    } ?: "Tap one to see your world on another day.",
+                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Text(
-                when (mood) {
-                    Mood.Mist -> "Down 1% or more in 24 hours: color drains, fog rolls in."
-                    Mood.Clear -> "Within 1% either way: a calm, clear day."
-                    Mood.Bloom -> "Up 1% or more in 24 hours: color floods back, the sun climbs."
-                },
-                style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
-                modifier = Modifier.fillMaxWidth(),
-            )
             Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
                 TextChip(if (state.preview == null) "Got it" else "Back to today", true, onClose)
             }

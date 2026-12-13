@@ -34,7 +34,7 @@ screen on, the color comes back from the sun, quick and warm on a good day, slow
 
 - A live wallpaper for your home and lock screen that draws nothing while you don't look.
 - Widgets: Window, your world with today's weather, and Seal, the day in a small circle.
-- "What am I seeing?" explains the painting in plain words.
+- "Why am I seeing this?" tells you, in plain words, what the token did and how it painted your world.
 - Put your world on Solana: one approval proves on chain that it came from your wallet. Free; Unchart pays the fee.
 - Your .skr name signs the painting, and Seeker Genesis holders get a gold sun.
 

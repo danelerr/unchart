@@ -28,8 +28,8 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. Tap the token (SOL) to follow another one: its 24-hour change sets the weather, its last 7 days draw the far
-   mountains. Search finds any token CoinGecko lists. **What am I seeing?** explains the painting and previews
-   each weather.
+   mountains, and the new world is painted from squares of data. Search finds any token CoinGecko lists. **Why am I
+   seeing this?** tells you in words, and lets you preview your world if the token fell or rose 2%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
    **Widgets** adds *Window* and *Seal* to the home screen (and the lock screen where the phone allows it).
 5. Tap your seal at the top, then **Put it on Solana**: one approval registers the world to your wallet with
@@ -67,12 +67,17 @@ flowchart LR
    and search finds the rest, the long tail included.
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
    and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
-   rising day, slow and cold on a falling one. Then it stays still.
-4. **What am I seeing?** Numbered marks on the painting itself: the sun (today), the far mountains with a dotted
-   line of the token's 7 days from "7 days ago" to "now", and the seal (your wallet), with their meaning below and a
-   preview of each weather. It appears after signing and stays one tap away.
-5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather; *Seal* shows the token's
-   day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
+   rising day, slow and cold on a falling one. Then it stays still. Each animation means one thing: new data (a
+   new world, a new token) arrives as squares that turn into pigment; the same world seen again gets its color
+   back.
+4. **Why am I seeing this?** The reason in words, from CoinGecko's numbers: "Sunny, because MON rose 6.2% in the
+   last 24 hours: the sun is high and the colors are vivid. This week it's up 12%, so the far mountains end higher
+   than they start." Then numbered marks on the painting itself: the sun (today), the far mountains with a dotted
+   line of the token's 7 days, and the seal (your wallet). **What if MON falls 2%, stays flat or rises 2%?** previews
+   your world on that day, with the price it would mean. Worlds painted at night say so: the night comes from the
+   signature, not the clock.
+5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
+   6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
 6. **Put it on Solana.** The first approval registers the world to your wallet with Unchart's own program, which
    proves on chain that the world's seed came from your signature, and keeps today's reading as its first moment;

@@ -37,8 +37,8 @@ data class UiState(
     val demoIndex: Int? = null,
     /** Live market reading that sets the weather (data from CoinGecko). */
     val coin: Coin? = null,
-    /** A weather the user taps to preview. Null means the live market weather. */
-    val preview: Mood? = null,
+    /** "What if": a 24-hour change the user previews (−2, 0 or +2 %). Null means the live market. */
+    val preview: Double? = null,
     /** The token sheet: open or not, and the latest reading of every token. */
     val choosingToken: Boolean = false,
     val tokens: List<Coin> = emptyList(),
@@ -292,7 +292,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(dna = dna, address = null, seeker = null, demoIndex = index, justPainted = true, message = null) }
     }
 
-    fun preview(mood: Mood?) = _uiState.update { it.copy(preview = mood) }
+    fun preview(change24h: Double?) = _uiState.update { it.copy(preview = change24h) }
 
     /** After the reveal: a signed world shows what the signature made; a sample goes straight to the explanation. */
     fun revealDone() {

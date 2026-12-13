@@ -201,8 +201,12 @@ fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable
             shown = target
             progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
         } else {
-            progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f))
-            if (shown != null) gone()
+            // "Gone" as soon as the sheet can no longer be seen, not when the spring has fully settled.
+            var told = shown == null
+            progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f)) {
+                if (!told && value < 0.05f) { told = true; gone() }
+            }
+            if (!told) gone()
             shown = null
         }
     }

@@ -179,24 +179,66 @@ object MarketWeather {
     /** A 4% day is the full swing; the square root makes 1-2% days already visible, as they feel in crypto. */
     private const val FULL_SWING = 4.0
 
-    fun score(coin: Coin): Float {
-        val x = (coin.change24h / FULL_SWING).coerceIn(-1.0, 1.0)
+    fun score(coin: Coin): Float = score(coin.change24h)
+
+    fun score(change24h: Double): Float {
+        val x = (change24h / FULL_SWING).coerceIn(-1.0, 1.0)
         return (Math.signum(x) * Math.sqrt(abs(x))).toFloat()
     }
 
+    fun mood(coin: Coin): Mood = mood(coin.change24h)
+
     /** Foggy below -1%, sunny above +1%: the word always matches what the world shows. */
-    fun mood(coin: Coin): Mood = when {
-        coin.change24h <= -1.0 -> Mood.Mist
-        coin.change24h >= 1.0 -> Mood.Bloom
+    fun mood(change24h: Double): Mood = when {
+        change24h <= -1.0 -> Mood.Mist
+        change24h >= 1.0 -> Mood.Bloom
         else -> Mood.Clear
     }
 
-    fun weather(coin: Coin): Weather {
-        val s = score(coin)
+    fun weather(coin: Coin): Weather = weather(coin.change24h, coin.change1h)
+
+    /** The weather of a day: also for a "what if" preview, with a change the market didn't make. */
+    fun weather(change24h: Double, change1h: Double = 0.0): Weather {
+        val s = score(change24h)
         val base = if (s < 0f) Weather.lerp(Weather.Clear, Weather.Mist, -s) else Weather.lerp(Weather.Clear, Weather.Bloom, s)
-        val rain = ((abs(coin.change1h) - 1.5) / 2.0).coerceIn(0.0, 0.5).toFloat()
+        val rain = ((abs(change1h) - 1.5) / 2.0).coerceIn(0.0, 0.5).toFloat()
         return base.copy(rain = maxOf(base.rain, rain))
     }
+
+    /**
+     * "Why am I seeing this?" in words, from CoinGecko's numbers: the last 24 hours (the weather), the week (the far
+     * mountains) and a fast last hour (rain).
+     */
+    fun why(coin: Coin): String {
+        val day = when (mood(coin)) {
+            Mood.Bloom -> "Sunny, because ${coin.symbol} rose ${percent(coin.change24h)} in the last 24 hours: the sun is high and the colors are vivid."
+            Mood.Mist -> "Foggy, because ${coin.symbol} fell ${percent(coin.change24h)} in the last 24 hours: the color drains, the sun sinks and it rains."
+            Mood.Clear -> "Clear, because ${coin.symbol} moved less than 1% in the last 24 hours (${change(coin)}): a calm day."
+        }
+        val week = if (!coin.change7d.isFinite()) "" else if (coin.change7d >= 0)
+            " This week it's up ${percent(coin.change7d)}, so the far mountains end higher than they start."
+        else " This week it's down ${percent(coin.change7d)}, so the far mountains end lower than they start."
+        val hour = if (abs(coin.change1h) >= 1.5) " It moved ${percent(coin.change1h)} in the last hour, so rain is falling." else ""
+        return day + week + hour
+    }
+
+    /** The reason, short, for widgets: "MON rose 6.2% in 24 hours". */
+    fun because(coin: Coin): String = when (mood(coin)) {
+        Mood.Bloom -> "${coin.symbol} rose ${percent(coin.change24h)} in 24 hours"
+        Mood.Mist -> "${coin.symbol} fell ${percent(coin.change24h)} in 24 hours"
+        Mood.Clear -> "${coin.symbol} barely moved in 24 hours (${change(coin)})"
+    }
+
+    /** What the price would be had the token made [change24h] instead of its real change. */
+    fun priceIf(coin: Coin, change24h: Double): Double = coin.price / (1 + coin.change24h / 100) * (1 + change24h / 100)
+
+    fun price(value: Double): String = when {
+        value >= 1000 -> "$" + "%,.0f".format(java.util.Locale.ENGLISH, value)
+        value >= 1 -> "$" + "%.2f".format(java.util.Locale.ENGLISH, value)
+        else -> "$" + java.math.BigDecimal(value).round(java.math.MathContext(3)).stripTrailingZeros().toPlainString()
+    }
+
+    private fun percent(value: Double) = "%.1f".format(abs(value)) + "%"
 
     fun isStale(coin: Coin, now: Long = System.currentTimeMillis()) =
         coin.updatedAt <= 0 || now - coin.updatedAt > 15 * 60_000L
