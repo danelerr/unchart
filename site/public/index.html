@@ -58,7 +58,9 @@
   .stage { position: relative; display: flex; justify-content: flex-end; padding-right: 12px; }
   .phone { position: relative; width: min(330px, 72vw); aspect-ratio: 720 / 1560; border-radius: 46px; padding: 11px; background: #121016;
     box-shadow: 0 50px 90px -40px rgba(22, 20, 26, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-  .phone canvas { width: 100%; height: 100%; display: block; border-radius: 36px; background: #d9d6cf; cursor: crosshair; touch-action: pan-y; }
+  .phone canvas { width: 100%; height: 100%; display: block; border-radius: 36px; background: #d9d6cf; }
+  #field { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+  main, footer { position: relative; z-index: 1; }
   .seal-note { position: absolute; transform: translate(-100%, -50%); padding: 4px 8px; border-radius: 6px;
     font: 500 11px var(--mono); color: #fff; background: rgba(22, 20, 26, 0.72); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.8s; }
   .seal-note.shown { opacity: 1; }
@@ -179,13 +181,13 @@
 
       <div class="stage">
         <div class="phone">
-          <canvas id="screen" width="720" height="1560" role="img" aria-label="A watercolor landscape. Its weather follows the selected token's last 24 hours. Move over it to see the squares of data under the watercolor."></canvas>
+          <canvas id="screen" width="720" height="1560" role="img" aria-label="A watercolor landscape. Its weather follows the selected token's last 24 hours."></canvas>
           <div class="seal-note" id="seal-note" aria-hidden="true">the wallet's seal</div>
           <div class="reading" aria-live="polite"><strong id="mood">Clear</strong><span id="line">Reading the market…</span></div>
         </div>
         <div class="try">
           <span class="label">Try it · live from CoinGecko</span>
-          <p class="hint">Tap a token: the phone takes its weather today. Move over the painting to see the data under it.</p>
+          <p class="hint">Tap a token: the phone takes its weather today.</p>
           <div class="tokens" id="tokens"></div>
           <p class="fine" style="margin:0 0 2px">In the app, search any token CoinGecko lists.</p>
           <div class="src"><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a><button class="replay" id="replay" type="button">Replay the color</button></div>
@@ -283,6 +285,7 @@
     <span><a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a> · for display, not financial advice</span>
   </div>
 </footer>
-<script src="/landing.js?v=2026121302"></script>
+<script src="/particles.js?v=2026121302"></script>
+<script src="/landing.js?v=2026121303"></script>
 </body>
 </html>
