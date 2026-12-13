@@ -64,6 +64,8 @@ private data class WidgetWorld(
     val seeker: SeekerIdentity?,
     /** Painted from a wallet's signature, so it carries that wallet's seal. */
     val signed: Boolean,
+    /** Day or night, as the app's setting and the phone's dark mode say. */
+    val night: Boolean,
 ) {
     val onGround get() = Color(0xFFFFFAF4)
 
@@ -79,6 +81,9 @@ private data class WidgetWorld(
                 coin = coin,
                 seeker = store.seeker.takeIf { saved?.demoIndex == null },
                 signed = saved != null && saved.demoIndex == null,
+                night = store.theme.night(
+                    context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES,
+                ),
             )
         }
     }
@@ -92,7 +97,7 @@ private fun worldImage(world: WidgetWorld, kind: String): ImageProvider? = Widge
 
 /** What a widget's painting shows: the same key means the same painting. */
 private fun imageKey(world: WidgetWorld, kind: String) = listOf(
-    kind, world.dna.seedHex, world.weather, world.coin?.horizon?.contentHashCode(), world.signed, world.seeker?.isGenesis,
+    kind, world.dna.seedHex, world.weather, world.coin?.horizon?.contentHashCode(), world.signed, world.seeker?.isGenesis, world.night,
 ).joinToString("|")
 
 // Glance reuses a running composition for subsequent updateAll calls. Read its revision inside
@@ -239,6 +244,7 @@ object Widgets {
                 images[k] = WorldSnapshot.render(
                     world.dna, world.weather, w, h,
                     genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = kind == "window" && world.signed,
+                    night = world.night,
                 )
             }
         }

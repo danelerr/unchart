@@ -68,4 +68,37 @@ class WallpaperInstrumentedTest {
             File(context.cacheDir, "traits.json").writeText(traits)
         }
     }
+
+    /**
+     * Every palette by day and by night, on the same land. With -e nights true it writes them to the app's cache as a
+     * contact sheet to judge the nights by eye; it always checks that each night is darker than its day.
+     */
+    @Test fun everyPaletteHasANight() {
+        val export = InstrumentationRegistry.getArguments().getString("nights") == "true"
+        val w = if (export) 360 else 90
+        val h = if (export) 780 else 195
+        for ((i, palette) in com.unchart.world.PALETTES.withIndex()) {
+            val dna = WorldDna.demo(0).copy(palette = palette)
+            val day = WorldSnapshot.render(dna, Weather.of(Mood.Bloom), w, h)
+            val night = WorldSnapshot.render(dna, Weather.of(Mood.Bloom), w, h, night = true)
+            // The whole painting is darker at night (a single point could land on the aurora or the moon).
+            fun luma(b: Bitmap): Int {
+                var sum = 0L
+                var n = 0
+                for (y in 0 until h step 8) for (x in 0 until w step 8) {
+                    val c = b.getPixel(x, y)
+                    sum += android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c)
+                    n += 3
+                }
+                return (sum / n).toInt()
+            }
+            assertTrue("${palette.name}: night is darker", luma(night) < luma(day) - 40)
+            if (export) {
+                File(context.cacheDir, "night-%02d-day.webp".format(i)).outputStream().use { day.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
+                File(context.cacheDir, "night-%02d-night.webp".format(i)).outputStream().use { night.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
+            }
+            day.recycle()
+            night.recycle()
+        }
+    }
 }

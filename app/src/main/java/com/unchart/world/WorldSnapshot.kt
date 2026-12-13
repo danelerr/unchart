@@ -10,10 +10,10 @@ import android.graphics.Picture
  * https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)
  */
 object WorldSnapshot {
-    fun render(dna: WorldDna, weather: Weather, width: Int, height: Int, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false): Bitmap {
+    fun render(dna: WorldDna, weather: Weather, width: Int, height: Int, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false, night: Boolean = false): Bitmap {
         val painter = WorldPainter()
         val paint = Paint().apply { shader = painter.shader }
-        painter.update(dna, weather, width.toFloat(), height.toFloat(), timeSeconds = 0f, genesis = genesis, horizon = horizon, sealed = sealed)
+        painter.update(dna, weather, width.toFloat(), height.toFloat(), timeSeconds = 0f, genesis = genesis, horizon = horizon, sealed = sealed, night = night)
         val picture = Picture()
         picture.beginRecording(width, height).drawPaint(paint)
         picture.endRecording()

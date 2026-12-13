@@ -177,12 +177,13 @@ float3 world(float2 fragCoord) {
     float3 col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
     // A wet-on-wet glow behind the land, warmer and wider the brighter the day.
     float glow = 1.0 - smoothstep(0.0, 0.38, abs(q.y - 0.62 + w.x * 0.08));
-    col = mix(col, night ? float3(0.93, 0.46, 0.62) : float3(1.0, 0.70, 0.52), glow * (night ? 0.3 : 0.23) * uLight);
+    // At night the glow is the palette's own horizon, brightened, so every family keeps its color under the moon.
+    col = mix(col, night ? min(skyHor * 1.55 + 0.06, float3(1.0)) : float3(1.0, 0.70, 0.52), glow * (night ? 0.3 : 0.23) * uLight);
     if (night) {
-        // Night palettes: a faint ribbon of light, painted wet into the sky.
+        // A ribbon of aurora, painted wet into the sky, only on a good day: at night it is how the market says "up".
         float arc = 0.84 + 0.09 * sin(6.0 * q.x + uNoise.y) + w.y * 0.08;
         float ribbon = exp(-abs(q.y - arc) * 16.0) * (0.6 + 0.4 * vnoise(q * float2(90.0, 1.2)));
-        col += float3(0.13, 0.46, 0.44) * ribbon * (1.0 - 0.55 * uMist) * uLight;
+        col += float3(0.13, 0.46, 0.44) * ribbon * (1.0 - 0.55 * uMist) * smoothstep(0.9, 1.0, uLight);
     }
     col *= 0.92 + 0.16 * fbm4(q * float2(1.4, 2.8) + uNoise * 0.5);
 
@@ -424,8 +425,11 @@ class WorldPainter {
         shader.setInputShader("uHorizon", horizonShader())
     }
 
-    /** [sealed]: the world was painted from a wallet's signature, so it carries that wallet's seal. */
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false) {
+    /**
+     * [sealed]: the world was painted from a wallet's signature, so it carries that wallet's seal.
+     * [night]: its night instead of its day (see [Theme]).
+     */
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, genesis: Boolean = false, horizon: FloatArray? = null, sealed: Boolean = false, night: Boolean = false) {
         setHorizon(horizon)
         val s = shader
         s.setFloatUniform("iResolution", width, height)
@@ -456,12 +460,12 @@ class WorldPainter {
         s.setFloatUniform("uRain", weather.rain)
         s.setFloatUniform("uWater", if (dna.water) 1f else 0f)
         s.setFloatUniform("uCloud", (dna.clouds + weather.mist * 0.3f).coerceAtMost(1f))
-        s.setFloatUniform("uNight", if (dna.palette.night) 1f else 0f)
+        val p = if (night) dna.palette.atNight() else dna.palette
+        s.setFloatUniform("uNight", if (p.night) 1f else 0f)
         s.setFloatUniform("uGenesis", if (genesis) 1f else 0f)
         s.setFloatUniform("uHorizonMix", if (horizon != null && horizon.size == 56) 1f else 0f)
         s.setFloatUniform("uNoise", dna.noiseX, dna.noiseY)
 
-        val p = dna.palette
         s.setColorUniform("uSkyTop", p.skyTop)
         s.setColorUniform("uSkyHorizon", p.skyHorizon)
         p.layers.forEachIndexed { i, c -> s.setColorUniform("uL$i", c) }
@@ -508,11 +512,11 @@ half4 main(float2 fragCoord) {
 class RainPainter {
     val shader = RuntimeShader(RAIN_SHADER)
 
-    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float) {
+    fun update(dna: WorldDna, weather: Weather, width: Float, height: Float, timeSeconds: Float, night: Boolean = false) {
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("iTime", timeSeconds)
         shader.setFloatUniform("uRain", weather.rain)
-        val mist = lerp(Color(dna.palette.skyHorizon), PAPER, 0.45f)
+        val mist = lerp(Color((if (night) dna.palette.atNight() else dna.palette).skyHorizon), PAPER, 0.45f)
         val light = 0.84f + (1.04f - 0.84f) * weather.light
         shader.setColorUniform("uMist", Color((mist.red * light).coerceAtMost(1f), (mist.green * light).coerceAtMost(1f), (mist.blue * light).coerceAtMost(1f)).toArgb())
     }

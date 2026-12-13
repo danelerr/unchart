@@ -91,4 +91,23 @@ class MarketWeatherTest {
         val up = Coin("seeker", "SKR", 0.011, 0.0, 10.0, fetchedAt = 1L)
         assertEquals(0.011 / 1.10 * 0.98, MarketWeather.priceIf(up, -2.0), 1e-12)
     }
+
+    /** Day or night is a choice, not a trait: every palette has both, and the two hand-made nights stay as painted. */
+    @Test fun everyPaletteHasADayAndANight() {
+        fun value(argb: Int) = maxOf(argb shr 16 and 0xFF, argb shr 8 and 0xFF, argb and 0xFF) / 255f
+        for (palette in PALETTES) {
+            assertFalse(palette.name, palette.night)
+            val night = palette.atNight()
+            assertTrue(night.night)
+            assertTrue(palette.name, value(night.skyTop) < value(palette.skyTop) - 0.3f)
+            // At night the ridges darken from the farthest to the nearest.
+            assertTrue(palette.name, night.layers.zipWithNext().all { (far, near) -> value(far) >= value(near) })
+            assertEquals(night, palette.shifted(0f).atNight())
+        }
+        assertEquals(0xFF2B2850.toInt(), PALETTES.first { it.name == "Violet" }.atNight().skyTop)
+        assertEquals(0xFF10283A.toInt(), PALETTES.first { it.name == "Teal" }.atNight().skyTop)
+        assertTrue(Theme.System.night(systemDark = true) && !Theme.System.night(systemDark = false))
+        assertFalse(Theme.Day.night(systemDark = true))
+        assertTrue(Theme.Night.night(systemDark = false))
+    }
 }

@@ -26,8 +26,8 @@ android {
         applicationId = "com.unchart"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Weather proxy (Cloudflare Worker in /worker). Release points at the deployed Worker.
@@ -57,6 +57,9 @@ android {
             )
         }
     }
+    // The licenses of what Unchart ships with, readable from Settings (the repository's licenses/ folder).
+    sourceSets.getByName("main").assets.srcDir("../licenses")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

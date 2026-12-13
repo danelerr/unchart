@@ -95,6 +95,9 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onPaint = { paintOrExplain() },
                         onExplore = viewModel::explore,
+                        onShowSettings = viewModel::showSettings,
+                        onCloseSettings = viewModel::closeSettings,
+                        onTheme = viewModel::setTheme,
                     )
                 } else {
                     WorldScreen(
@@ -134,6 +137,9 @@ class MainActivity : ComponentActivity() {
                         onWalletSettings = { pkg -> openAppSettings(pkg) },
                         onContinueWallet = { viewModel.switchWallet(this) },
                         onCloseWalletHint = viewModel::closeWalletHint,
+                        onShowSettings = viewModel::showSettings,
+                        onCloseSettings = viewModel::closeSettings,
+                        onTheme = viewModel::setTheme,
                     )
                 }
                 SeekerConnectDialogs(viewModel.dialogs)

@@ -60,6 +60,8 @@ fun WorldCanvas(
     warmth: Float = 0f,
     /** Painted from a wallet's signature: press that wallet's seal on it. */
     sealed: Boolean = false,
+    /** Its night instead of its day. */
+    night: Boolean = false,
 ) {
     val painter = remember { WorldPainter() }
     val brush = remember(painter) { ShaderBrush(painter.shader) }
@@ -117,10 +119,10 @@ fun WorldCanvas(
     ) {
         // The painting's drawing is kept while what it paints is the same. A new drawing function, even with the same
         // data, re-records the layer and runs the whole watercolor shader again.
-        val paint: DrawScope.() -> Unit = remember(dna, weather, genesis, horizon, sealed) {
+        val paint: DrawScope.() -> Unit = remember(dna, weather, genesis, horizon, sealed, night) {
             {
                 // Still: no clock, and no rain (the rain layer drawn over it has the streaks).
-                painter.update(dna, weather.copy(rain = 0f), size.width, size.height, 0f, genesis, horizon, sealed)
+                painter.update(dna, weather.copy(rain = 0f), size.width, size.height, 0f, genesis, horizon, sealed, night)
                 drawRect(brush)
             }
         }
@@ -136,7 +138,7 @@ fun WorldCanvas(
                     .fillMaxSize()
                     .graphicsLayer { }
                     .drawBehind {
-                        rain.update(dna, weather, size.width, size.height, time.floatValue)
+                        rain.update(dna, weather, size.width, size.height, time.floatValue, night)
                         drawRect(rainBrush)
                     },
             )

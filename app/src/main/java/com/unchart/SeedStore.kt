@@ -103,6 +103,11 @@ class SeedStore(context: Context, name: String = "unchart") {
         get() = prefs.getBoolean(KEY_REGISTERED, false)
         set(value) = prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
 
+    /** Day or night for every painting: following the phone's dark mode, or always one of them. Kept on sign-out. */
+    var theme: com.unchart.world.Theme
+        get() = com.unchart.world.Theme.entries.getOrElse(prefs.getInt(KEY_THEME, 0)) { com.unchart.world.Theme.System }
+        set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()
+
     /** Whether the first-run story has been told on this phone. */
     var storySeen: Boolean
         get() = prefs.getBoolean(KEY_STORY, false)
@@ -126,7 +131,8 @@ class SeedStore(context: Context, name: String = "unchart") {
     fun clear() {
         val keepCoin = coinId
         val keepStory = storySeen
-        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).apply()
+        val keepTheme = theme
+        prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).putInt(KEY_THEME, keepTheme.ordinal).apply()
     }
 
     /**
@@ -145,6 +151,7 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_SIGNATURE = "signature"
         const val KEY_MOOD = "mood"
         const val KEY_COIN_PRICE_EXACT = "coin_price_exact"
+        const val KEY_THEME = "theme"
         const val KEY_COIN_ID = "coin_id"
         const val KEY_COIN_SYMBOL = "coin_symbol"
         const val KEY_COIN_PRICE = "coin_price"

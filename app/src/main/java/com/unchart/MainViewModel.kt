@@ -67,6 +67,10 @@ data class UiState(
     val search: String = "",
     val results: List<com.unchart.market.SearchHit> = emptyList(),
     val searching: Boolean = false,
+    /** Day or night for the paintings (see [com.unchart.world.Theme]). */
+    val theme: com.unchart.world.Theme = com.unchart.world.Theme.System,
+    /** The settings sheet is open. */
+    val showingSettings: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -116,7 +120,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Authorization alone does not prove a world was signed (the user can decline step two).
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
-        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme) }
         refreshMarket()
     }
 
@@ -367,6 +371,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         paint(host).join()
     }
 
+    fun showSettings() = _uiState.update { it.copy(showingSettings = true) }
+
+    fun closeSettings() = _uiState.update { it.copy(showingSettings = false) }
+
+    /** Day, night or the phone's choice. The wallpaper reads it the next time it is seen; widgets repaint on leaving. */
+    fun setTheme(theme: com.unchart.world.Theme) {
+        store.theme = theme
+        widgetsChanged = true
+        _uiState.update { it.copy(theme = theme) }
+    }
+
     fun showWalletHint(name: String, pkg: String) = _uiState.update { it.copy(walletHint = name to pkg) }
 
     fun closeWalletHint() = _uiState.update { it.copy(walletHint = null) }
@@ -377,7 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tokenJob?.cancel()
         seekerFor = null
         store.clear()
-        _uiState.update { UiState() }
+        _uiState.update { UiState(theme = store.theme) }
         widgetsChanged = true
         refreshMarket(force = true)
     }

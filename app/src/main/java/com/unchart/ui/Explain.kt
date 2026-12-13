@@ -175,7 +175,7 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
         if (dna.hand.blooms > 0.6f) "many blooms" else if (dna.hand.blooms < 0.3f) "few blooms" else null,
     ).filterNotNull().joinToString(", ").replaceFirstChar { it.uppercase() }
     return listOf(
-        "Colors" to "${dna.palette.name}${if (dna.palette.night) " (a night world)" else ""}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
+        "Colors" to "${dna.palette.name}, turned ${if (tint >= 0) "+" else "−"}${kotlin.math.abs(tint)}°",
         "Land" to land,
         "Mountains" to mountains,
         "Sky" to sky.replace("  ", " "),
@@ -199,6 +199,7 @@ fun ExplainOverlay(
     weather: Weather,
     horizon: FloatArray?,
     sealed: Boolean,
+    night: Boolean,
     backdrop: Backdrop,
     onPreview: (Double?) -> Unit,
     onClose: () -> Unit,
@@ -262,9 +263,9 @@ fun ExplainOverlay(
                 Modifier.padding(top = 8.dp),
                 style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
             )
-            if (dna.palette.night) {
+            if (night) {
                 Text(
-                    if (sealed) "Your wallet painted a night world. It doesn't follow the clock." else "A night world: it comes from the signature, not the clock.",
+                    "Night, because your phone is in dark mode (or Settings says so). The market reads the same: a bright moon when it's up, a clouded one when it's down.",
                     Modifier.padding(top = 4.dp),
                     style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
                 )

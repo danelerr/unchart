@@ -1,5 +1,6 @@
 package com.unchart.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,8 +47,13 @@ fun WelcomeScreen(
     state: UiState,
     onPaint: () -> Unit,
     onExplore: () -> Unit,
+    onShowSettings: () -> Unit,
+    onCloseSettings: () -> Unit,
+    onTheme: (com.unchart.world.Theme) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
+    val night = state.theme.night(isSystemInDarkTheme())
+    val top = if (night) Paper else Ink
     val world = remember { WorldDna.demo(0) }
     var signing by remember { mutableStateOf(false) }
     // The first thing anyone sees: color flooding back into a grey world, from the sun.
@@ -55,13 +61,15 @@ fun WelcomeScreen(
     LaunchedEffect(Unit) { develop.animateTo(1f, tween((Develop.seconds(Mood.Bloom) * 1000).toInt(), easing = FastOutSlowInEasing)) }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(world, Weather.Bloom, Modifier.fillMaxSize(), develop = { develop.value }, warmth = 1f)
+            WorldCanvas(world, Weather.Bloom, Modifier.fillMaxSize(), develop = { develop.value }, warmth = 1f, night = night)
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.74f), Ink.copy(alpha = 0.96f)))))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Unchart", style = TextStyle(fontFamily = Fraunces, fontSize = 24.sp, color = Ink))
-                Text("for Seeker", style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink))
+                Text("Unchart", style = TextStyle(fontFamily = Fraunces, fontSize = 24.sp, color = top))
+                Spacer(Modifier.weight(1f))
+                Text("for Seeker", Modifier.padding(end = 10.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = top))
+                SettingsButton(backdrop, night, onShowSettings)
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -77,6 +85,11 @@ fun WelcomeScreen(
             }
         }
         if (signing) WalletSheet(backdrop, onPaint = { signing = false; onPaint() }, onClose = { signing = false })
+        BackHandler(state.showingSettings, onCloseSettings)
+        val sheetBackdrop = rememberLayerBackdrop()
+        Presence(if (state.showingSettings) Unit else null) { _, progress ->
+            SettingsSheet(state.theme, backdrop, sheetBackdrop, night, progress, onTheme, onCloseSettings)
+        }
     }
 }
 

@@ -5,6 +5,9 @@ import java.security.MessageDigest
 /**
  * A hand-picked set of colors. The seed picks one family, so every world looks good and
  * no two people get the same combination of family and terrain.
+ *
+ * Every family has a day and a night. Which one shows is the person's choice (their phone's dark mode, or the app's
+ * setting), never the signature's: the signature decides whose world it is, not what time it is.
  */
 data class Palette(
     val name: String,
@@ -13,13 +16,79 @@ data class Palette(
     /** Ridge colors from the farthest layer to the nearest one. */
     val layers: List<Int>,
     val night: Boolean = false,
+    /** A night painted by hand for this family; others get one derived by [atNight]. */
+    val handNight: Palette? = null,
 ) {
     /** The same family of colors turned around the color wheel by [degrees]: each signature gets its own tint. */
-    fun shifted(degrees: Float) = copy(
+    fun shifted(degrees: Float): Palette = copy(
         skyTop = rotateHue(skyTop, degrees),
         skyHorizon = rotateHue(skyHorizon, degrees),
         layers = layers.map { rotateHue(it, degrees) },
+        handNight = handNight?.shifted(degrees),
     )
+
+    /**
+     * The same family at night, not a dark filter: each color keeps its own hue, darkened and quieted the way
+     * moonlight quiets color, then mixed with a night blue (strongly in the sky, a little in the land). Mixing, not
+     * turning the hue, keeps warm families from passing through magenta: an ochre desert becomes a cool umber under
+     * an indigo sky. Brightness follows the two night palettes painted by hand.
+     */
+    fun atNight(): Palette {
+        if (night) return this
+        handNight?.let { return it.copy(name = name, night = true, handNight = null) }
+        val far = floatArrayOf(0.48f, 0.36f, 0.25f, 0.15f)
+        return copy(
+            // Day skies are pale; at night their hue is given more body so each family's sky stays its own.
+            skyTop = nightTone(skyTop, value = 0.30f, saturation = { maxOf(it * 2.4f, 0.4f) }, blue = 0xFF0F1430.toInt(), mix = 0.5f),
+            skyHorizon = nightTone(skyHorizon, value = 0.52f, saturation = { maxOf(it * 1.8f, 0.3f) }, blue = 0xFF333A5C.toInt(), mix = 0.4f),
+            layers = layers.mapIndexed { i, c ->
+                nightTone(c, value = far[i.coerceAtMost(far.lastIndex)], saturation = { it * 0.8f }, blue = 0xFF1C2033.toInt(), mix = 0.2f)
+            },
+            night = true,
+            handNight = null,
+        )
+    }
+}
+
+/** A color moved into the night: its hue kept, its value set and its saturation reshaped, then mixed with a night blue. */
+private fun nightTone(argb: Int, value: Float, saturation: (Float) -> Float, blue: Int, mix: Float): Int {
+    val (h, s, _) = toHsv(argb)
+    val shaded = fromHsv(argb, h, saturation(s).coerceIn(0f, 1f), value)
+    fun channel(shift: Int) = ((shaded shr shift and 0xFF) * (1f - mix) + (blue shr shift and 0xFF) * mix + 0.5f).toInt().coerceIn(0, 255)
+    return (argb and 0xFF000000.toInt()) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
+/** Hue (degrees), saturation and value of an ARGB color, in plain HSV (no Android classes, testable on the JVM). */
+private fun toHsv(argb: Int): Triple<Float, Float, Float> {
+    val r = (argb shr 16 and 0xFF) / 255f
+    val g = (argb shr 8 and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+    val max = maxOf(r, g, b)
+    val d = max - minOf(r, g, b)
+    val h = when {
+        d == 0f -> 0f
+        max == r -> 60f * (((g - b) / d) % 6f)
+        max == g -> 60f * ((b - r) / d + 2f)
+        else -> 60f * ((r - g) / d + 4f)
+    }
+    return Triple((h + 360f) % 360f, if (max == 0f) 0f else d / max, max)
+}
+
+/** The ARGB color with hue [h], saturation [s] and value [v], keeping [argb]'s alpha. */
+private fun fromHsv(argb: Int, h: Float, s: Float, v: Float): Int {
+    val c = v * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = v - c
+    val (r1, g1, b1) = when ((h / 60f).toInt()) {
+        0 -> Triple(c, x, 0f)
+        1 -> Triple(x, c, 0f)
+        2 -> Triple(0f, c, x)
+        3 -> Triple(0f, x, c)
+        4 -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    fun ch(value: Float) = ((value + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (argb and 0xFF000000.toInt()) or (ch(r1) shl 16) or (ch(g1) shl 8) or ch(b1)
 }
 
 /** Rotates the hue of an ARGB color, keeping its saturation and brightness (plain HSV, no Android classes). */
@@ -64,8 +133,10 @@ val PALETTES = listOf(
         listOf(0xFFADC59E.toInt(), 0xFF739D6E.toInt(), 0xFF41704F.toInt(), 0xFF244434.toInt())),
     Palette("Rose dawn", 0xFFF4D2D4.toInt(), 0xFFFBE8DD.toInt(),
         listOf(0xFFE3ABB5.toInt(), 0xFFC48095.toInt(), 0xFF8E5870.toInt(), 0xFF573B51.toInt())),
-    Palette("Violet night", 0xFF2B2850.toInt(), 0xFF6E5D8F.toInt(),
-        listOf(0xFF544A7C.toInt(), 0xFF3B3362.toInt(), 0xFF272145.toInt(), 0xFF16132C.toInt()), night = true),
+    Palette("Violet", 0xFFDCD8F0.toInt(), 0xFFF3E4E6.toInt(),
+        listOf(0xFFAFA7D8.toInt(), 0xFF8A80C0.toInt(), 0xFF5D5590.toInt(), 0xFF35315C.toInt()),
+        handNight = Palette("Violet", 0xFF2B2850.toInt(), 0xFF6E5D8F.toInt(),
+            listOf(0xFF544A7C.toInt(), 0xFF3B3362.toInt(), 0xFF272145.toInt(), 0xFF16132C.toInt()), night = true)),
     Palette("Ash and ink", 0xFFE4E1DB.toInt(), 0xFFF3F0EA.toInt(),
         listOf(0xFFBBB6B0.toInt(), 0xFF8F8A84.toInt(), 0xFF615D59.toInt(), 0xFF353230.toInt())),
     Palette("Autumn", 0xFFF2DEC2.toInt(), 0xFFFAEFE0.toInt(),
@@ -84,8 +155,10 @@ val PALETTES = listOf(
         listOf(0xFFCBB8E0.toInt(), 0xFFA88FC6.toInt(), 0xFF7B6399.toInt(), 0xFF4B3B62.toInt())),
     Palette("Slate and coral", 0xFFF5C6B4.toInt(), 0xFFFBE6DA.toInt(),
         listOf(0xFFA9B4C2.toInt(), 0xFF7D8B9E.toInt(), 0xFF546277.toInt(), 0xFF313A4B.toInt())),
-    Palette("Midnight teal", 0xFF10283A.toInt(), 0xFF3E6E7A.toInt(),
-        listOf(0xFF2F5866.toInt(), 0xFF20414D.toInt(), 0xFF142C35.toInt(), 0xFF0A1A20.toInt()), night = true),
+    Palette("Teal", 0xFFCFE6EA.toInt(), 0xFFF1F1E6.toInt(),
+        listOf(0xFF93C5C9.toInt(), 0xFF5E9CA6.toInt(), 0xFF376E79.toInt(), 0xFF1B414A.toInt()),
+        handNight = Palette("Teal", 0xFF10283A.toInt(), 0xFF3E6E7A.toInt(),
+            listOf(0xFF2F5866.toInt(), 0xFF20414D.toInt(), 0xFF142C35.toInt(), 0xFF0A1A20.toInt()), night = true)),
 )
 
 /**

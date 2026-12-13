@@ -1,5 +1,7 @@
 package com.unchart.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.width
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -83,10 +85,15 @@ fun WorldScreen(
     onWalletSettings: (String) -> Unit,
     onContinueWallet: () -> Unit,
     onCloseWalletHint: () -> Unit,
+    onShowSettings: () -> Unit,
+    onCloseSettings: () -> Unit,
+    onTheme: (com.unchart.world.Theme) -> Unit,
 ) {
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
-    val dark = dna.palette.night
+    // Day or night is the person's choice (their phone's dark mode, or Settings), never the signature's.
+    val night = state.theme.night(isSystemInDarkTheme())
+    val dark = night
     val fg = if (dark) Paper else Ink
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(dark) {
@@ -118,8 +125,9 @@ fun WorldScreen(
     var showWidgets by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(false) }
-    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || showWidgets || account || clean || state.showingWorld) {
+    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || showWidgets || account || clean || state.showingWorld || state.showingSettings) {
         when {
+            state.showingSettings -> onCloseSettings()
             state.showingWorld -> onCloseWorld()
             state.choosingToken -> onCloseTokens()
             state.askingFreeze -> onCancelFreeze()
@@ -177,7 +185,7 @@ fun WorldScreen(
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { minOf(reveal.value, swap) }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
-                develop = { develop.value }, warmth = state.preview?.let { MarketWeather.score(it) } ?: shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed)
+                develop = { develop.value }, warmth = state.preview?.let { MarketWeather.score(it) } ?: shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed, night = night)
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
@@ -188,6 +196,8 @@ fun WorldScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Unchart", style = TextStyle(fontFamily = Fraunces, fontSize = 23.sp, color = fg))
                 Spacer(Modifier.weight(1f))
+                SettingsButton(backdrop, dark, onShowSettings)
+                Spacer(Modifier.width(8.dp))
                 if (signed) {
                     // Your seal and your name: the world is yours, and (once registered) proven on Solana.
                     Row(
@@ -277,7 +287,7 @@ fun WorldScreen(
             }
         }
         if (state.showingGuide) {
-            ExplainOverlay(state, dna, shown, horizon, sealed = signed, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
+            ExplainOverlay(state, dna, shown, horizon, sealed = signed, night = night, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
         }
         Presence(if (state.choosingToken) Unit else null, onGone = {
             if (held?.id != state.coin?.id) swap = SWAP_START
@@ -302,6 +312,9 @@ fun WorldScreen(
                     GlassChip("Cancel", panel, onCloseWalletHint, dark = dark)
                 }
             }
+        }
+        Presence(if (state.showingSettings) Unit else null) { _, progress ->
+            SettingsSheet(state.theme, backdrop, sheetBackdrop, dark, progress, onTheme, onCloseSettings)
         }
         // Last, above everything: the signature becoming the seal and the world.
         if (introShown && state.signature != null) {

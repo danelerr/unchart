@@ -53,7 +53,21 @@ import kotlinx.coroutines.launch
  */
 class UnchartWallpaperService : WallpaperService() {
 
-    override fun onCreateEngine(): Engine = WorldEngine()
+    override fun onCreateEngine(): Engine = WorldEngine().also { engines += it }
+
+    private val engines = mutableSetOf<WorldEngine>()
+
+    /** The phone switched between light and dark mode: visible wallpapers repaint as day or night right away. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        engines.forEach { it.themeChanged() }
+    }
+
+    /** Day or night for the painting: the app's setting, or the phone's dark mode. */
+    private fun night(): Boolean {
+        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return SeedStore(this).theme.night(dark)
+    }
 
     private inner class WorldEngine : Engine() {
         private val store = SeedStore(this@UnchartWallpaperService)
@@ -68,6 +82,7 @@ class UnchartWallpaperService : WallpaperService() {
         }
         private var seeker: com.unchart.chain.SeekerIdentity? = null
         private var signed = false
+        private var night = false
         private val choreographer = Choreographer.getInstance()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -144,8 +159,10 @@ class UnchartWallpaperService : WallpaperService() {
             dna = saved?.dna ?: WorldDna.demo(0)
             seeker = store.seeker.takeIf { saved?.demoIndex == null }
             signed = saved != null && saved.demoIndex == null
+            val wasNight = night
+            night = night()
             val coin = store.coin
-            if (previous.palette != dna.palette) notifyColorsChanged()
+            if (previous.palette != dna.palette || wasNight != night) notifyColorsChanged()
             paintReading(coin)
             val ttl = if (shouldStayStill()) STILL_REFRESH_MS else REFRESH_MS
             if (coin != null && System.currentTimeMillis() - coin.fetchedAt in 0 until ttl) return
@@ -187,12 +204,12 @@ class UnchartWallpaperService : WallpaperService() {
         /** The finished painting for this surface, painted again only when something in it changed. */
         private fun painting(width: Int, height: Int): Shader {
             val genesis = seeker?.isGenesis == true
-            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, signed, width, height)
+            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, signed, night, width, height)
             paintingShader?.takeIf { key == paintingKey }?.let { return it }
             // Painted at PAINT_SCALE and drawn back at full size with linear filtering, like in the app.
             val pw = (width * PAINT_SCALE).toInt().coerceAtLeast(1)
             val ph = (height * PAINT_SCALE).toInt().coerceAtLeast(1)
-            painter.update(dna, to, pw.toFloat(), ph.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed)
+            painter.update(dna, to, pw.toFloat(), ph.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed, night = night)
             val picture = Picture()
             picture.beginRecording(pw, ph).drawPaint(paintPaint)
             picture.endRecording()
@@ -206,7 +223,18 @@ class UnchartWallpaperService : WallpaperService() {
             }.also { paintingShader = it }
         }
 
+        /** Repaints as day or night when the phone's dark mode changes while the wallpaper is on screen. */
+        fun themeChanged() {
+            if (!visible) return
+            val now = night()
+            if (now == night) return
+            night = now
+            notifyColorsChanged()
+            paintReading(store.coin)
+        }
+
         override fun onDestroy() {
+            engines.remove(this)
             choreographer.removeFrameCallback(frame)
             scope.cancel()
             unregisterReceiver(screenOff)
@@ -215,7 +243,7 @@ class UnchartWallpaperService : WallpaperService() {
         }
 
         override fun onComputeColors(): WallpaperColors {
-            val p = dna.palette
+            val p = if (night) dna.palette.atNight() else dna.palette
             return WallpaperColors(
                 android.graphics.Color.valueOf(p.layers[1]),
                 android.graphics.Color.valueOf(p.skyHorizon),
@@ -240,7 +268,7 @@ class UnchartWallpaperService : WallpaperService() {
                 // Only on a surface known to be the home screen, never on the lock screen.
                 if (Build.VERSION.SDK_INT >= 34 && wallpaperFlags == WallpaperManager.FLAG_SYSTEM) seeker?.domain?.let { name ->
                     signaturePaint.textSize = h * 0.0135f
-                    signaturePaint.color = if (dna.palette.night) 0xCCF2ECE1.toInt() else 0xCC2B2630.toInt()
+                    signaturePaint.color = if (night) 0xCCF2ECE1.toInt() else 0xCC2B2630.toInt()
                     canvas.drawText(name, w * 0.92f, h * 0.585f, signaturePaint)
                 }
             } finally {
