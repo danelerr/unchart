@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import com.unchart.world.Mood
 import com.unchart.UiState
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
@@ -136,16 +141,16 @@ private val IntroCaptions = listOf(
 
 /** The wallet's seal, drawn small for cards: a frame and the 8x8 squares. */
 @Composable
-fun SealMark(dna: WorldDna, size: Dp, modifier: Modifier = Modifier) {
+fun SealMark(dna: WorldDna, size: Dp, modifier: Modifier = Modifier, color: Color = Vermilion) {
     val bits = dna.seal
     Canvas(modifier.size(size)) {
         val side = this.size.minDimension
-        drawRect(Vermilion, style = Stroke(width = side * 0.07f))
+        drawRect(color, style = Stroke(width = side * 0.07f))
         val inner = side * 0.72f
         val origin = (side - inner) / 2f
         val cell = inner / 8f
         for (i in 0 until 64) if (bits[i]) {
-            drawRect(Vermilion, Offset(origin + (i % 8) * cell + cell * 0.07f, origin + (i / 8) * cell + cell * 0.07f), Size(cell * 0.86f, cell * 0.86f))
+            drawRect(color, Offset(origin + (i % 8) * cell + cell * 0.07f, origin + (i / 8) * cell + cell * 0.07f), Size(cell * 0.86f, cell * 0.86f))
         }
     }
 }
@@ -187,8 +192,11 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
     )
 }
 
-/** The "what if" days a preview can show: the token falls 2%, stays flat or rises 2% in 24 hours. */
-private val WhatIf = listOf(-2.0 to "Falls 2%", 0.0 to "Flat", 2.0 to "Rises 2%")
+/** The full swing of a day, in percent: past it the weather doesn't change any more (see MarketWeather). */
+private const val SWING = 4f
+
+/** From fog to sun, in the colors of the three moods. */
+private val SwingTrack = Brush.horizontalGradient(listOf(Mood.Mist.sun, Mood.Clear.sun, Color(0xFFF28B52)))
 
 /**
  * "Why am I seeing this?": first the reason in words, from today's CoinGecko numbers; then numbered marks on the
@@ -271,23 +279,30 @@ fun ExplainOverlay(
                     style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
                 )
                 if (coin != null) {
-                    Text("What if ${coin.symbol}…", Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Paper))
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WhatIf.forEach { (change, label) ->
-                            val active = state.preview == change
-                            GlassChip(label, panel, { onPreview(if (active) null else change) }, Modifier.weight(1f), dark = true, selected = active)
-                        }
+                    // The same world on another day: drag, and let go to see it. The number follows the finger; the world is
+                    // painted once, when the finger lifts.
+                    val real = coin.change24h.toFloat().coerceIn(-SWING, SWING)
+                    var dragged by remember { mutableStateOf<Float?>(null) }
+                    val shown = dragged ?: state.preview?.toFloat() ?: real
+                    val change = if (dragged == null && state.preview == null) coin.change24h else shown.toDouble()
+                    val percent = (if (change < -0.05) "−" else if (change >= 0.05) "+" else "") + "%.1f%%".format(java.util.Locale.ENGLISH, kotlin.math.abs(change))
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("What if ${coin.symbol} had moved…", Modifier.weight(1f).padding(bottom = 3.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
+                        Text(percent, style = TextStyle(fontFamily = Fraunces, fontSize = 25.sp, lineHeight = 30.sp, color = Paper))
                     }
-                    // Always two lines, with or without a preview: the panel keeps its size, so the buttons never move
-                    // under the finger between one day and the next.
-                    val note = state.preview?.let { change ->
-                        val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
-                        "If ${coin.symbol} $what, it would be at ${MarketWeather.price(MarketWeather.priceIf(coin, change))}.\nA preview, not the real market."
-                    } ?: "Tap one to see this same world on another day."
+                    LiquidSlider(
+                        value = shown, range = -SWING..SWING,
+                        onChange = { dragged = it },
+                        onSettle = { dragged = null; onPreview((it * 10).roundToInt() / 10.0) },
+                        backdrop = panel, track = SwingTrack, description = "What if ${coin.symbol} had moved $percent in 24 hours",
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf("−4% foggy", "flat", "+4% sunny").forEach { Text(it, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Paper.copy(alpha = 0.8f))) }
+                    }
                     Text(
-                        note,
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        minLines = 2,
+                        if (dragged == null && state.preview == null) "That's its real day. Drag to see another one." else "It would be at ${MarketWeather.price(MarketWeather.priceIf(coin, change))}. A preview, not the real market.",
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
                     )
                 }

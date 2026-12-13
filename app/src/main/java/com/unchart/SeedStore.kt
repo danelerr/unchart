@@ -103,6 +103,21 @@ class SeedStore(context: Context, name: String = "unchart") {
         get() = prefs.getBoolean(KEY_REGISTERED, false)
         set(value) = prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
 
+    /** The days kept on Solana, as last read from the chain: they open at once, and without a connection. */
+    var days: List<com.unchart.chain.Day>
+        get() = runCatching {
+            val array = org.json.JSONArray(prefs.getString(KEY_DAYS, "[]"))
+            (0 until array.length()).map { i ->
+                val d = array.getJSONArray(i)
+                com.unchart.chain.Day(d.getInt(0), d.getLong(1), d.getString(2), d.getDouble(3), d.getDouble(4), Mood.entries[d.getInt(5)])
+            }
+        }.getOrDefault(emptyList())
+        set(value) {
+            val array = org.json.JSONArray()
+            value.forEach { array.put(org.json.JSONArray().put(it.index).put(it.at).put(it.coinId).put(it.price).put(it.change24h).put(it.mood.ordinal)) }
+            prefs.edit().putString(KEY_DAYS, array.toString()).apply()
+        }
+
     /** Day or night for every painting: following the phone's dark mode, or always one of them. Kept on sign-out. */
     var theme: com.unchart.world.Theme
         get() = com.unchart.world.Theme.entries.getOrElse(prefs.getInt(KEY_THEME, 0)) { com.unchart.world.Theme.System }
@@ -191,5 +206,6 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_GENESIS = "genesis"
         const val KEY_SCENE = "scene"
         const val KEY_REGISTERED = "registered"
+        const val KEY_DAYS = "days"
     }
 }

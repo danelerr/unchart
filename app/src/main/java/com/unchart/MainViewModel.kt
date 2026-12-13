@@ -12,6 +12,7 @@ import com.solanamobile.seekerconnect.SeekerConnectException
 import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
+import com.unchart.chain.Day
 import com.unchart.chain.FreezeClient
 import com.unchart.chain.Frozen
 import com.unchart.chain.SeekerClient
@@ -30,7 +31,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** The three places of the app. */
+enum class Tab(val label: String) { Today("Today"), Days("Days"), You("You") }
+
 data class UiState(
+    val tab: Tab = Tab.Today,
+    /** The days kept on Solana, oldest first, and the one the world is showing. */
+    val days: List<Day> = emptyList(),
+    val day: Day? = null,
+    /** Reading the days from the chain for the first time. */
+    val readingDays: Boolean = false,
+    /** The sheet that shares today's world. */
+    val sharing: Boolean = false,
     val address: String? = null,
     val dna: WorldDna? = null,
     /** Set when the world comes from a demo seed instead of a signature. */
@@ -122,8 +134,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Authorization alone does not prove a world was signed (the user can decline step two).
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
-        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens, days = store.days) }
         refreshMarket()
+        readTokens()
     }
 
     private fun loadSeeker(address: String) {
@@ -164,6 +177,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Readings for the tokens on the main screen, so a tap changes the world at once. Read when the app opens and at
+     * most every few minutes; the token followed has its own, fresher reading (see [refreshMarket]).
+     */
+    fun readTokens() {
+        val ids = pickerIds()
+        val tokens = _uiState.value.tokens
+        val recent = tokens.map { it.id }.containsAll(ids) && System.currentTimeMillis() - tokens.minOf { it.fetchedAt } in 0 until TOKENS_TTL_MS
+        if (recent || tokenJob?.isActive == true) return
+        tokenJob = viewModelScope.launch {
+            val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
+            if (readings.isNotEmpty()) _uiState.update { state -> state.copy(tokens = ids.mapNotNull { id -> readings.find { it.id == id } }) }
+        }
+    }
+
+    /** Follows a token from the main screen. Its reading may be minutes old: the world changes now, then it is refreshed. */
+    fun chooseToken(id: String) {
+        chooseJob?.cancel()
+        val known = _uiState.value.tokens.find { it.id == id }
+        if (known != null) {
+            follow(known)
+            if (System.currentTimeMillis() - known.fetchedAt > MARKET_TTL_MS) refreshMarket(force = true)
+            return
+        }
+        chooseJob = viewModelScope.launch {
+            val coin = attempt { MarketClient.fetch(listOf(id)) }?.firstOrNull()
+            if (coin != null) follow(coin) else _uiState.update { it.copy(message = "Couldn't read that token. Check your connection.") }
+        }
+    }
+
+    fun openTab(tab: Tab) {
+        // Days opens on the latest one; leaving it, the world goes back to today.
+        _uiState.update { it.copy(tab = tab, day = if (tab == Tab.Days) it.day ?: it.days.lastOrNull() else null, message = null) }
+        if (tab == Tab.Days) readDays()
+    }
+
+    fun showDay(day: Day) = _uiState.update { it.copy(day = day) }
+
+    private var daysJob: Job? = null
+
+    private fun readDays() {
+        val address = _uiState.value.address ?: return
+        if (_uiState.value.demoIndex != null || daysJob?.isActive == true) return
+        daysJob = viewModelScope.launch {
+            _uiState.update { it.copy(readingDays = it.days.isEmpty()) }
+            val days = FreezeClient.days(address)
+            if (_uiState.value.address != address) return@launch
+            if (days != null) store.days = days
+            _uiState.update { state ->
+                val list = days ?: state.days
+                state.copy(days = list, readingDays = false, day = if (state.tab == Tab.Days) state.day ?: list.lastOrNull() else null)
+            }
+        }
+    }
+
+    fun share() = _uiState.update { it.copy(sharing = true) }
+
+    fun closeShare() = _uiState.update { it.copy(sharing = false) }
+
+    fun tell(message: String?) = _uiState.update { it.copy(message = message) }
+
     /** The person's list of tokens, plus the one they follow if it isn't in it. */
     private fun pickerIds(): List<String> {
         val mine = store.myTokens
@@ -199,14 +273,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openTokens() {
         chooseJob?.cancel()
         val ids = pickerIds()
-        val cached = _uiState.value.tokens
-        val recent = cached.map { it.id } == ids && System.currentTimeMillis() - cached.first().fetchedAt in 0 until MARKET_TTL_MS
-        _uiState.update { it.copy(choosingToken = true, tokens = if (recent) cached else emptyList(), tokenError = false, search = "", results = emptyList()) }
+        // What was read before stays on screen while it is read again.
+        val cached = _uiState.value.tokens.filter { it.id in ids }
+        val recent = cached.size == ids.size && System.currentTimeMillis() - cached.minOf { it.fetchedAt } in 0 until MARKET_TTL_MS
+        _uiState.update { it.copy(choosingToken = true, tokens = cached, tokenError = false, search = "", results = emptyList()) }
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.launch {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
-            val coins = ids.mapNotNull { id -> readings.find { it.id == id } }
-            _uiState.update { it.copy(tokens = coins, tokenError = coins.isEmpty()) }
+            _uiState.update { state ->
+                if (readings.isEmpty()) state.copy(tokenError = state.tokens.isEmpty())
+                else state.copy(tokens = ids.mapNotNull { id -> readings.find { it.id == id } }, tokenError = false)
+            }
         }
     }
 
@@ -252,7 +329,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 store.myTokens = list
                 _uiState.update { it.copy(myTokens = list) }
             }
-            follow(coin)
+            if (_uiState.value.choosingToken) follow(coin)
         }
     }
 
@@ -268,7 +345,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun follow(coin: Coin) {
-        if (!_uiState.value.choosingToken) return
         searchJob?.cancel()
         marketJob?.cancel()
         store.accept(coin, selected = true)
@@ -300,7 +376,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val dna = WorldDna.fromSignature(signature)
             store.save(dna, address, demoIndex = null, signature = signature)
             store.registered = false
-            _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true, signature = signature, registered = false) }
+            _uiState.update { it.copy(dna = dna, address = address, demoIndex = null, justPainted = true, signature = signature, registered = false,
+                tab = Tab.Today, days = emptyList(), day = null) }
+            store.days = emptyList()
             loadSeeker(address)
             recoverRegistration(address)
             widgetsChanged = true
@@ -326,12 +404,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val coin = state.coin ?: return@launch
         if (state.freezing) return@launch
         if (MarketWeather.isStale(coin) || state.offline) {
-            _uiState.update { it.copy(askingFreeze = false, message = "Refresh the market before saving a moment.") }
+            _uiState.update { it.copy(askingFreeze = false, message = "The market can't be read right now, so there is nothing to keep yet. Try again in a moment.") }
             return@launch
         }
         val signature = store.signature
         if (signature == null) {
-            _uiState.update { it.copy(message = "Sign your world once more to freeze moments.") }
+            _uiState.update { it.copy(message = "Sign your world once more to keep days.") }
             return@launch
         }
         _uiState.update { it.copy(freezing = true, askingFreeze = false, message = null) }
@@ -340,7 +418,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 seekerConnect.signTransactions(host, listOf(tx)).single()
             }
             store.registered = true
-            _uiState.update { it.copy(frozen = frozen, registered = true) }
+            // Shown at once; the next time Days opens it is read from the chain, with Solana's time.
+            val kept = Day(frozen.index, System.currentTimeMillis(), coin.id, coin.price, coin.change24h, MarketWeather.mood(coin))
+            val days = _uiState.value.days.filter { it.index != kept.index } + kept
+            store.days = days
+            _uiState.update { it.copy(frozen = frozen, registered = true, days = days, day = if (it.tab == Tab.Days) kept else null) }
         } catch (e: SeekerConnectException) {
             _uiState.update { it.copy(message = "The wallet didn't sign (${e.code}).") }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -362,7 +444,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dna = WorldDna.demo(index)
         store.save(dna, address = null, demoIndex = index)
         widgetsChanged = true
-        _uiState.update { it.copy(dna = dna, address = null, seeker = null, demoIndex = index, justPainted = true, message = null) }
+        _uiState.update { it.copy(dna = dna, address = null, seeker = null, demoIndex = index, justPainted = true, message = null,
+            tab = Tab.Today, days = emptyList(), day = null) }
     }
 
     fun preview(change24h: Double?) = _uiState.update { it.copy(preview = change24h) }
@@ -390,7 +473,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showingGuide = false, preview = null) }
     }
 
-    fun askFreeze() = _uiState.update { it.copy(askingFreeze = true, message = null) }
+    /** Asks to keep today (the first time, to register the world). What is kept is always a fresh reading. */
+    fun askFreeze() {
+        _uiState.update { it.copy(askingFreeze = true, message = null) }
+        if (_uiState.value.offline || _uiState.value.coin?.let { MarketWeather.isStale(it) } == true) refreshMarket(force = true)
+    }
 
     fun cancelFreeze() = _uiState.update { it.copy(askingFreeze = false) }
 
@@ -433,6 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { UiState(theme = store.theme, myTokens = store.myTokens) }
         widgetsChanged = true
         refreshMarket(force = true)
+        readTokens()
     }
 
     private suspend fun perform(action: suspend () -> Unit) {
@@ -453,5 +541,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val MARKET_TTL_MS = 60_000L
+        const val TOKENS_TTL_MS = 5 * 60_000L
     }
 }

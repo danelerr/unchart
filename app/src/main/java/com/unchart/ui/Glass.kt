@@ -94,10 +94,10 @@ fun Modifier.glassPanel(
     shadow = { Shadow(radius = 32.dp, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)) },
     layerBlock = layerBlock,
     exportedBackdrop = exported,
-    onDrawSurface = { drawRect(surface(dark, tint)) },
+    onDrawSurface = { drawRect(glassTint(dark, tint)) },
 )
 
-private fun surface(dark: Boolean, tint: Float) =
+internal fun glassTint(dark: Boolean, tint: Float) =
     if (dark) Color(0xFF19182D).copy(alpha = (tint + 0.06f).coerceAtMost(1f)) else WarmLight.copy(alpha = tint)
 
 /**
@@ -150,7 +150,7 @@ fun LiquidButton(
                         scaleY = scale + maxDragScale * abs(sin(angle) * offset.y / size.maxDimension) * (h / width).fastCoerceAtMost(1f)
                     }
                 } else null,
-                onDrawSurface = { drawRect(if (selected) (if (dark) Paper else Ink).copy(alpha = 0.88f) else surface(dark, tint)) },
+                onDrawSurface = { drawRect(if (selected) (if (dark) Paper else Ink).copy(alpha = 0.88f) else glassTint(dark, tint)) },
             )
             .semantics { if (selected) this.selected = true }
             .clickable(

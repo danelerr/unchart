@@ -1,14 +1,31 @@
 package com.unchart.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.width
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kyant.backdrop.Backdrop
+import com.unchart.Tab
+import com.unchart.chain.Day
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,8 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -51,6 +65,13 @@ fun WorldScreen(
     onRevealDone: () -> Unit,
     onOpenTokens: () -> Unit,
     onChooseToken: (Coin) -> Unit,
+    /** Follows a token from the main screen, by its CoinGecko id. */
+    onToken: (String) -> Unit,
+    onTab: (Tab) -> Unit,
+    onDay: (Day) -> Unit,
+    onShare: () -> Unit,
+    onCloseShare: () -> Unit,
+    onTell: (String?) -> Unit,
     onCloseTokens: () -> Unit,
     onAskFreeze: () -> Unit,
     onFreeze: () -> Unit,
@@ -114,105 +135,88 @@ fun WorldScreen(
         onDispose { if (previous != null) bars.isAppearanceLightStatusBars = previous }
     }
 
-    val panelBackdrop = rememberLayerBackdrop()
     // One glass layer shared by every sheet (only one is open at a time), instead of a new one per sheet.
     val sheetBackdrop = rememberLayerBackdrop()
-    var showWidgets by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(false) }
-    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || showWidgets || account || clean || state.showingWorld || state.showingSettings) {
+    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || account || clean || state.showingWorld || state.showingSettings || state.sharing || state.tab != Tab.Today) {
         when {
+            state.sharing -> onCloseShare()
             state.showingSettings -> onCloseSettings()
             state.showingWorld -> onCloseWorld()
             state.choosingToken -> onCloseTokens()
             state.askingFreeze -> onCancelFreeze()
             state.frozen != null -> onCloseFrozen()
             state.showingGuide -> onStorySkip()
-            showWidgets -> showWidgets = false
             account -> account = false
-            else -> clean = false
+            clean -> clean = false
+            else -> onTab(Tab.Today)
         }
     }
+    // Whether the live wallpaper is already Unchart's, asked again each time the app comes back (from the picker, say).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var wallpaperSet by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        wallpaperSet = android.app.WallpaperManager.getInstance(context).wallpaperInfo?.packageName == context.packageName
+        onPauseOrDispose { }
+    }
+    val controls = !clean && !state.showingGuide && !state.justPainted
+    // The land darkens softly, in its own color, under the tabs and (in Today and Days) under the words written on it.
+    // A sheet covers them all, and its glass looks best over the painting as it is.
+    val sheet = account || state.showingWorld || state.choosingToken || state.askingFreeze || state.frozen != null || state.walletHint != null || state.showingSettings || state.sharing
+    val strip = animateFloatAsState(if (controls && !sheet) 1f else 0f, tween(350), label = "strip")
+    val shade = animateFloatAsState(if (controls && !sheet && state.tab != Tab.You) 1f else 0f, tween(350), label = "shade")
+    val land by animateColorAsState(
+        lerp(Color((if (dark) said.picture.dna.palette.atNight() else said.picture.dna.palette).layers.last()), Ink, 0.62f), tween(400), label = "land")
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val words = shade.value
+                    val tabs = strip.value
+                    if (tabs > 0f) drawRect(Brush.verticalGradient(
+                        0.52f to land.copy(alpha = 0f), 0.70f to land.copy(alpha = 0.58f * words), 0.84f to land.copy(alpha = 0.66f * maxOf(words, tabs * 0.5f)), 1f to land.copy(alpha = 0.86f * tabs)))
+                },
+            )
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
-            enabled = !state.showingGuide) { if (state.justPainted) stage.skip() else clean = !clean })
-        if (!clean && !state.showingGuide && !state.justPainted) Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Unchart", style = TextStyle(fontFamily = Fraunces, fontSize = 23.sp, color = fg))
-                Spacer(Modifier.weight(1f))
-                SettingsButton(backdrop, dark, onShowSettings)
-                Spacer(Modifier.width(8.dp))
-                if (signed) {
-                    // Your seal and your name: the world is yours, and (once registered) proven on Solana.
-                    Row(
-                        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Your world", onClick = onShowWorld).padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SealMark(dna, 22.dp)
-                        Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
-                            Text((state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" }.orEmpty()) + "  ▾",
-                                style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg))
-                            if (state.registered) Text("✓ on Solana", style = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = fg.copy(alpha = 0.85f)))
-                        }
-                    }
-                } else {
-                    GlassChip(if (state.busy) "Connecting…" else "Paint mine", backdrop, { if (!state.busy) account = true }, dark = dark)
-                }
+            enabled = !state.showingGuide) {
+            when {
+                state.justPainted -> stage.skip()
+                state.tab == Tab.You -> onTab(Tab.Today)
+                else -> clean = !clean
             }
-            Spacer(Modifier.weight(1f))
-            if (state.demoIndex == null) state.seeker?.domain?.let { name ->
-                Text(name, Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
-                    style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.85f)))
-            }
-            Presence(Unit) { _, progress ->
-                Column(
-                    Modifier.fillMaxWidth().glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
-                        .swallowTaps().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (coin == null) "Sample" else MarketWeather.mood(coin).label, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, lineHeight = 40.sp, color = fg))
-                            Text(coin?.let(MarketWeather::because) ?: if (state.refreshing) "Reading the market…" else "No reading yet",
-                                style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 20.sp, color = fg))
-                        }
-                        LiquidButton(onClick = onOpenTokens, backdrop = panelBackdrop, dark = dark, height = 48.dp, tint = 0.32f, onClickLabel = "Choose a token") {
-                            CoinIcon(coin?.image, 20.dp)
-                            Text(coin?.symbol ?: "Token", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
-                            Text("›", style = TextStyle(fontFamily = Sans, fontSize = 17.sp, color = fg))
-                        }
+        })
+        Presence(if (controls) Unit else null) { _, shown ->
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp).heightIn(min = 48.dp).graphicsLayer { alpha = shown().coerceIn(0f, 1f) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Unchart", Modifier.weight(1f), style = TextStyle(fontFamily = Fraunces, fontSize = 24.sp, color = fg))
+                    if (!signed && state.tab == Tab.Today) GlassChip(if (state.busy) "Connecting…" else "Paint mine", backdrop, { if (!state.busy) account = true }, dark = dark)
+                    if (state.tab == Tab.Today || (state.tab == Tab.Days && said.day != null)) {
+                        LiquidButton(onShare, backdrop, Modifier.size(46.dp).semantics { contentDescription = "Share or save this world" }, dark = dark, height = 46.dp, tint = 0.30f,
+                            onClickLabel = "Share or save this world") { ShareIcon(fg) }
                     }
-                    coin?.takeIf { it.horizon.size == 56 }?.let { coin ->
-                        Text(
-                            "The far mountains are ${coin.symbol}'s last 7 days (${MarketWeather.change7d(coin)}).",
-                            modifier = Modifier.padding(top = 4.dp),
-                            style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.85f)),
-                        )
-                    }
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassChip("Why am I seeing this?", panelBackdrop, onHowItWorks, dark = dark)
-                        if (state.offline || coin?.let { MarketWeather.isStale(it) } == true) {
-                            GlassChip(if (state.refreshing) "Refreshing…" else if (coin == null) "Retry" else "Refresh", panelBackdrop, onRefresh, dark = dark,
-                                onClickLabel = if (coin == null) "No connection. Retry" else "Saved reading. Refresh")
-                        }
-                    }
-                    GlassButton("Set as wallpaper", panelBackdrop, onSetWallpaper, Modifier.padding(top = 10.dp), dark = dark)
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassChip("Widgets", panelBackdrop, { showWidgets = true }, Modifier.weight(1f), dark = dark)
-                        if (state.demoIndex != null) GlassChip("Another sample", panelBackdrop, onNextDemo, Modifier.weight(1.5f), dark = dark)
-                        else GlassChip(if (state.freezing) "Saving…" else if (state.registered) "Save today" else "Register my world", panelBackdrop,
-                            onAskFreeze, Modifier.weight(1.5f), dark = dark, enabled = !state.freezing)
-                    }
-                    if (state.freezing) Body("Waiting for Solana…", fg)
-                    state.message?.let { Body(it, fg) }
-                    Credit(fg, coin)
                 }
+                Presence(if (state.tab == Tab.You) Unit else null) { _, progress ->
+                    YouPage(state, said, signed, wallpaperSet, backdrop, { progress() * shown() }, Modifier.align(Alignment.BottomCenter).padding(top = 56.dp, bottom = 74.dp),
+                        onPaint = { account = true }, onRegister = onAskFreeze, onWidget = onAddWidget, onSetWallpaper = onSetWallpaper, onTheme = onTheme,
+                        onWorld = onShowWorld, onNextSample = onNextDemo, onSwitchWallet = onSwitchWallet, onAbout = onShowSettings, onSignOut = onSignOut)
+                }
+                Presence(if (state.tab == Tab.Today) Unit else null) { _, progress ->
+                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).graphicsLayer(page { progress() * shown() })) {
+                        TodayPage(state, said, backdrop, wallpaperSet, onHowItWorks, onSetWallpaper, onToken, onOpenTokens, onRefresh)
+                    }
+                }
+                Presence(if (state.tab == Tab.Days) Unit else null) { _, progress ->
+                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).graphicsLayer(page { progress() * shown() })) {
+                        DaysPage(state, said, signed, backdrop, onDay, onAskFreeze, onPaint = { account = true })
+                    }
+                }
+                Tabs(state.tab, dna, backdrop, Modifier.align(Alignment.BottomCenter).widthIn(max = 300.dp).fillMaxWidth().graphicsLayer(page(shown)), onTab)
             }
         }
         if (account && !signed) {
@@ -222,20 +226,7 @@ fun WorldScreen(
             WorldCard(state, dna, backdrop, sheetBackdrop, dark, fg, progress,
                 onRegister = { onCloseWorld(); onAskFreeze() },
                 onSetWallpaper = { onCloseWorld(); onSetWallpaper() },
-                onSignOut = { onCloseWorld(); onSignOut() },
-                onSwitchWallet = { onCloseWorld(); onSwitchWallet() },
                 onClose = onCloseWorld)
-        }
-        Presence(if (showWidgets) Unit else null) { _, progress ->
-            GlassSheet(backdrop, dark, progress, "Close", { showWidgets = false }, sheetBackdrop = sheetBackdrop) { panel ->
-                Text("Widgets", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, color = fg))
-                Body("Window shows the landscape and its weather. Seal keeps the daily change in a small circle.", fg)
-                GlassButton("Add Window to home", panel, { showWidgets = false; onAddWidget(false) }, Modifier.padding(top = 10.dp), dark = dark)
-                GlassButton("Add Seal to home", panel, { showWidgets = false; onAddWidget(true) }, Modifier.padding(top = 10.dp), dark = dark)
-                Text("On your lock screen", Modifier.padding(top = 18.dp), style = TextStyle(fontFamily = Fraunces, fontSize = 22.sp, color = fg))
-                Body("If your phone offers lock screen widgets, open its widget picker and choose Unchart → Seal. Your token and its change will be visible while locked.", fg)
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) { GlassChip("Done", panel, { showWidgets = false }, dark = dark) }
-            }
         }
         if (state.showingGuide) {
             ExplainOverlay(state, said, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
@@ -262,8 +253,12 @@ fun WorldScreen(
             }
         }
         Presence(if (state.showingSettings) Unit else null, onGone = { covered = false }) { _, progress ->
-            SettingsSheet(state.theme, backdrop, sheetBackdrop, dark, progress, onTheme, onCloseSettings)
+            SettingsSheet(state.theme, backdrop, sheetBackdrop, dark, progress, onTheme, onCloseSettings, withTheme = false)
         }
+        Presence(if (state.sharing) Unit else null) { _, progress ->
+            ShareSheet(state, said, signed, backdrop, sheetBackdrop, progress, onTell, onCloseShare)
+        }
+        Presence(state.message) { message, progress -> Notice(message, backdrop, dark, progress) { onTell(null) } }
         // Last, above everything: the signature becoming the seal and the world.
         if (introShown && state.signature != null) {
             SignatureIntro(state.signature, dna, wantNight) { stage.intro }
@@ -271,17 +266,37 @@ fun WorldScreen(
     }
 }
 
+/** A page of words and glass: it rises a little and fades in, and leaves the same way. */
+private fun page(progress: () -> Float): GraphicsLayerScope.() -> Unit = {
+    val p = progress().coerceIn(0f, 1f)
+    alpha = p
+    translationY = (1f - p) * 18.dp.toPx()
+}
+
+/** Something the person should know, on a strip of glass at the top. It leaves on its own, or with a tap. */
+@Composable
+private fun Notice(message: String, backdrop: Backdrop, dark: Boolean, progress: () -> Float, onGone: () -> Unit) {
+    LaunchedEffect(message) {
+        delay(2500L + message.length * 55L)
+        onGone()
+    }
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp, vertical = 62.dp), contentAlignment = Alignment.TopCenter) {
+        Text(
+            message,
+            Modifier.glassPanel(backdrop, dark, radius = 24.dp, tint = 0.66f, layerBlock = page(progress))
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .clickable(role = Role.Button, onClickLabel = "Dismiss", onClick = onGone).padding(horizontal = 18.dp, vertical = 12.dp),
+            style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 20.sp, color = if (dark) Paper else Ink),
+        )
+    }
+}
+
 /** The scene the current state asks for. */
 private fun sceneOf(state: UiState, dna: WorldDna, signed: Boolean, night: Boolean): Scene {
     val coin = state.coin
-    // Tenths of a percent are all anyone can see in a landscape: a smaller move doesn't repaint it. Cut, not rounded,
-    // so a day never crosses into the next weather word (see MarketWeather.mood).
-    fun tenths(change: Double) = kotlin.math.truncate(change * 10) / 10
     val weather = state.preview?.let { MarketWeather.weather(it) }
         ?: coin?.let { MarketWeather.weather(tenths(it.change24h), tenths(it.change1h)) }
         ?: Weather.Clear
-    return Scene(
-        Picture(dna, weather, coin?.horizon?.takeIf { it.size == 56 }?.asList(), genesis = signed && state.seeker?.isGenesis == true, sealed = signed, night = night),
-        coin, state.preview,
-    )
+    val today = Picture(dna, weather, coin?.horizon?.takeIf { it.size == 56 }?.asList(), genesis = signed && state.seeker?.isGenesis == true, sealed = signed, night = night)
+    return state.day?.let { Scene(pictureOf(it, today), coin, day = it) } ?: Scene(today, coin, state.preview)
 }

@@ -1,6 +1,5 @@
 package com.unchart.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,7 @@ import com.unchart.UiState
 import com.unchart.world.WorldDna
 
 /**
- * What your signature made, shown once after signing and from your seal at the top: the seal, the traits in plain
+ * What your signature made, shown once after signing and from You: the seal, the traits in plain
  * words, and putting the world on Solana.
  */
 @Composable
@@ -35,8 +34,6 @@ internal fun WorldCard(
     progress: () -> Float,
     onRegister: () -> Unit,
     onSetWallpaper: () -> Unit,
-    onSignOut: () -> Unit,
-    onSwitchWallet: () -> Unit,
     onClose: () -> Unit,
 ) {
     GlassSheet(backdrop, dark, progress, closeLabel = "Close", onClose = onClose, sheetBackdrop = sheetBackdrop) { panel ->
@@ -66,12 +63,6 @@ internal fun WorldCard(
                 style = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = fg.copy(alpha = 0.75f)))
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) { GlassChip("Set as wallpaper", panel, onSetWallpaper, dark = dark) }
         }
-        // The wallet: switch to another one, or sign out. The world goes with the wallet, never with the phone.
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassChip("Switch wallet", panel, onSwitchWallet, Modifier.weight(1f), dark = dark)
-            GlassChip("Sign out", panel, onSignOut, Modifier.weight(1f), dark = dark)
-            GlassChip("Close", panel, onClose, dark = dark)
-        }
-        Legal(fg)
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { GlassChip("Close", panel, onClose, dark = dark) }
     }
 }

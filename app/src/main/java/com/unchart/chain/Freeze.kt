@@ -26,6 +26,47 @@ data class Frozen(val signature: String, val index: Int, val line: String, val m
     val explorerUrl get() = "https://explorer.solana.com/tx/$signature?cluster=devnet"
 }
 
+/** A day kept on Solana: whose market it was, how it moved, and the weather it made. */
+data class Day(
+    val index: Int,
+    /** When it was kept, by Solana's clock (milliseconds). */
+    val at: Long,
+    /** CoinGecko coin id. */
+    val coinId: String,
+    val price: Double,
+    val change24h: Double,
+    val mood: Mood,
+) {
+    companion object {
+        private const val COIN_AT = 98
+
+        /**
+         * A Moment account, as the program writes it (program/src/lib.rs): tag, owner, seed, index, time, price, change
+         * in basis points, mood, the length of the coin id and the id. Version 1 kept the price in micro-dollars,
+         * version 2 as a double.
+         */
+        fun parse(data: ByteArray): Day? {
+            if (data.size < COIN_AT + 1) return null
+            val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            val price = when (String(data, 0, 8, Charsets.US_ASCII)) {
+                "unchmom2" -> buffer.getDouble(84)
+                "unchmomt" -> buffer.getLong(84) / 1_000_000.0
+                else -> return null
+            }
+            val length = data[97].toInt()
+            if (length !in 1..(data.size - COIN_AT)) return null
+            return Day(
+                index = buffer.getInt(72),
+                at = buffer.getLong(76) * 1000,
+                coinId = String(data, COIN_AT, length, Charsets.UTF_8),
+                price = price,
+                change24h = buffer.getInt(92) / 100.0,
+                mood = Mood.entries.getOrElse(data[96].toInt()) { Mood.Clear },
+            )
+        }
+    }
+}
+
 /**
  * "Freeze this moment" on Solana (devnet), with Unchart's own program:
  * https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet
@@ -43,6 +84,8 @@ object FreezeClient {
     private val INSTRUCTIONS_SYSVAR = SolanaPublicKey.from("Sysvar1nstructions1111111111111111111111111")
     private val SYSTEM = SolanaPublicKey.from("11111111111111111111111111111111")
     private const val RPC = "https://api.devnet.solana.com"
+    /** How many days the app goes back to: a month. */
+    private const val MAX_DAYS = 30
 
     suspend fun freeze(
         owner: String,
@@ -118,6 +161,27 @@ object FreezeClient {
         runCatching {
             val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), SolanaPublicKey.from(owner).bytes), PROGRAM).getOrThrow()
             momentCount(world.base58()) > 0
+        }.getOrNull()
+    }
+
+    /**
+     * The days this wallet has kept, oldest first (the latest [MAX_DAYS]), read from its Moment accounts. Null when
+     * devnet can't be reached. https://solana.com/docs/rpc/http/getmultipleaccounts
+     */
+    suspend fun days(owner: String): List<Day>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val ownerKey = SolanaPublicKey.from(owner)
+            val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), ownerKey.bytes), PROGRAM).getOrThrow()
+            val count = momentCount(world.base58())
+            if (count == 0) return@runCatching emptyList()
+            val accounts = JSONArray()
+            for (i in maxOf(0, count - MAX_DAYS) until count) {
+                accounts.put(ProgramDerivedAddress.find(listOf("moment".encodeToByteArray(), ownerKey.bytes, le(4) { putInt(i) }), PROGRAM).getOrThrow().base58())
+            }
+            val values = rpc("getMultipleAccounts", JSONArray().put(accounts).put(JSONObject().put("encoding", "base64"))).getJSONArray("value")
+            (0 until values.length()).mapNotNull { i ->
+                values.optJSONObject(i)?.getJSONArray("data")?.getString(0)?.let { Day.parse(Base64.getDecoder().decode(it)) }
+            }
         }.getOrNull()
     }
 

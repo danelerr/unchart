@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import com.unchart.chain.Day
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
@@ -48,8 +49,10 @@ data class Scene(
     val coin: Coin? = null,
     /** A "what if" day, as a 24-hour change, or null for the real market. */
     val preview: Double? = null,
+    /** A day kept on Solana, or null for today. */
+    val day: Day? = null,
     /** -1 for a falling token, 1 for a rising one. */
-    val warmth: Float = (preview ?: coin?.change24h)?.let(MarketWeather::score) ?: 0f,
+    val warmth: Float = (day?.change24h ?: preview ?: coin?.change24h)?.let(MarketWeather::score) ?: 0f,
 ) {
     val mood get() = if (warmth <= -0.5f) Mood.Mist else if (warmth >= 0.5f) Mood.Bloom else Mood.Clear
 }
@@ -149,7 +152,7 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
             // Something newer is already waiting: finish this one quickly, never cut it.
             hurry = { skipped || wanted()?.let { it.picture != next.picture } == true }
             val before = old.scene
-            val same = before.coin?.id == next.coin?.id && before.preview == next.preview && before.picture.night == next.picture.night
+            val same = before.coin?.id == next.coin?.id && before.preview == next.preview && before.day == next.day && before.picture.night == next.picture.night
             old.next = next.picture
             old.progress = 0f
             old.effect = if (same) Effect.Fade else Effect.Sweep

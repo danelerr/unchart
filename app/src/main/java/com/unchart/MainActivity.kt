@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshMarket()
+        viewModel.readTokens()
     }
 
     override fun onStop() {
@@ -117,7 +118,13 @@ class MainActivity : ComponentActivity() {
                             onSignOut = viewModel::signOut,
                             onRevealDone = viewModel::revealDone,
                             onOpenTokens = viewModel::openTokens,
-                            onChooseToken = viewModel::chooseToken,
+                            onChooseToken = { coin: com.unchart.market.Coin -> viewModel.chooseToken(coin) },
+                            onToken = { id: String -> viewModel.chooseToken(id) },
+                            onTab = viewModel::openTab,
+                            onDay = viewModel::showDay,
+                            onShare = viewModel::share,
+                            onCloseShare = viewModel::closeShare,
+                            onTell = viewModel::tell,
                             onCloseTokens = viewModel::closeTokens,
                             onAskFreeze = viewModel::askFreeze,
                             onFreeze = { viewModel.freeze(this) },

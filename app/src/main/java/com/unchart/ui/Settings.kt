@@ -72,67 +72,6 @@ internal fun SettingsButton(backdrop: Backdrop, dark: Boolean, onClick: () -> Un
     }
 }
 
-/**
- * A choice between a few options: a glass track with a drop of glass that slides to the chosen one, refracting the
- * labels under it. The sliding indicator of LiquidBottomTabs in Kyant0's catalog, for taps
- * (https://github.com/Kyant0/AndroidLiquidGlass, Apache-2.0; https://kyant.gitbook.io/backdrop/tutorials/interactive-glass-bottom-bar).
- */
-@Composable
-internal fun LiquidSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, backdrop: Backdrop, dark: Boolean, height: Dp = 48.dp) {
-    val fg = if (dark) Paper else Ink
-    val labels = rememberLayerBackdrop()
-    val position = remember { Animatable(selected.toFloat()) }
-    LaunchedEffect(selected) { position.animateTo(selected.toFloat(), spring(dampingRatio = 0.68f, stiffness = 420f)) }
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(height)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule() },
-                effects = {
-                    vibrancy()
-                    blur(4.dp.toPx())
-                    lens(12.dp.toPx(), 24.dp.toPx(), true)
-                },
-                highlight = { Highlight.Default.copy(alpha = if (dark) 0.45f else 0.7f) },
-                onDrawSurface = { drawRect((if (dark) Color.Black else Color.White).copy(alpha = 0.10f)) },
-            ),
-    ) {
-        val segment = maxWidth / options.size
-        val segmentPx = with(LocalDensity.current) { segment.toPx() }
-        Row(Modifier.fillMaxSize().layerBackdrop(labels)) {
-            options.forEachIndexed { i, label ->
-                Box(
-                    Modifier.width(segment).fillMaxSize()
-                        .semantics { role = Role.RadioButton; this.selected = i == selected }
-                        .clickable(interactionSource = null, indication = null, onClickLabel = label) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, color = fg))
-                }
-            }
-        }
-        // The drop: refracts the track and the labels under it as it slides.
-        Box(
-            Modifier
-                .graphicsLayer { translationX = position.value * segmentPx }
-                .width(segment)
-                .fillMaxSize()
-                .padding(3.dp)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, labels),
-                    shape = { Capsule() },
-                    effects = { lens(8.dp.toPx(), 14.dp.toPx(), true, true) },
-                    highlight = { Highlight.Default.copy(alpha = if (dark) 0.6f else 0.9f) },
-                    shadow = { Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.10f)) },
-                    innerShadow = { InnerShadow(radius = 6.dp, alpha = 0.6f) },
-                    onDrawSurface = { drawRect((if (dark) Color.White else Color.White).copy(alpha = if (dark) 0.08f else 0.22f)) },
-                ),
-        )
-    }
-}
-
 /** The licenses Unchart ships under, with their texts (the files in the repository's licenses/ folder). */
 private val Licenses = listOf(
     Triple("Backdrop, its shapes and catalog components", "Kyant0 · Apache License 2.0", "AndroidLiquidGlass-LICENSE.txt"),
@@ -144,7 +83,7 @@ private val Licenses = listOf(
 )
 
 /**
- * Settings: day or night for the paintings, and what Unchart is (version, author, its policies and the licenses of
+ * Day or night for the paintings (only on the welcome screen: inside, it lives in You), and what Unchart is (version, author, its policies and the licenses of
  * what it is built with). A glass sheet like every other.
  */
 @Composable
@@ -156,6 +95,7 @@ internal fun SettingsSheet(
     progress: () -> Float,
     onTheme: (Theme) -> Unit,
     onClose: () -> Unit,
+    withTheme: Boolean = true,
 ) {
     val fg = if (dark) Paper else Ink
     val uri = LocalUriHandler.current
@@ -170,19 +110,21 @@ internal fun SettingsSheet(
             Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { GlassChip("Back", panel, { reading = null }, dark = dark) }
             return@GlassSheet
         }
-        Text("Settings", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, color = fg))
+        Text(if (withTheme) "Settings" else "About Unchart", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, color = fg))
 
-        Section("Day and night", fg)
-        LiquidSegmented(Theme.entries.map { it.label }, theme.ordinal, { onTheme(Theme.entries[it]) }, panel, dark)
-        Text(
-            when (theme) {
-                Theme.System -> "Follows your phone: your world by day while it's light, under the moon in dark mode."
-                Theme.Day -> "Always by day, even when your phone is in dark mode."
-                Theme.Night -> "Always at night, under the moon. The market reads the same: bright moon up, clouded moon down."
-            },
-            Modifier.padding(top = 8.dp),
-            style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, color = fg.copy(alpha = 0.85f)),
-        )
+        if (withTheme) {
+            Section("Day and night", fg)
+            ThemeRail(theme, onTheme, panel, dark, Modifier.fillMaxWidth(), height = 48.dp)
+            Text(
+                when (theme) {
+                    Theme.System -> "Follows your phone: your world by day while it's light, under the moon in dark mode."
+                    Theme.Day -> "Always by day, even when your phone is in dark mode."
+                    Theme.Night -> "Always at night, under the moon. The market reads the same: bright moon up, clouded moon down."
+                },
+                Modifier.padding(top = 8.dp),
+                style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, color = fg.copy(alpha = 0.85f)),
+            )
+        }
 
         Section("About", fg)
         Fact("Version", BuildConfig.VERSION_NAME, fg)

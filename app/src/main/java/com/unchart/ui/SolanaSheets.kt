@@ -32,10 +32,10 @@ internal fun FreezeSheet(
     onCancel: () -> Unit,
 ) {
     GlassSheet(backdrop, dark, progress, closeLabel = "Not now", onClose = onCancel, sheetBackdrop = sheetBackdrop) { sheetBackdrop ->
-            Text(if (state.registered) "Save today on Solana" else "Register your world on Solana", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, lineHeight = 34.sp, color = fg))
+            Text(if (state.registered) "Keep today on Solana" else "Register your world on Solana", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, lineHeight = 34.sp, color = fg))
             Text(
-                if (state.registered) "Adds today to your world's public record on Solana devnet: ${state.coin?.let(MarketWeather::line) ?: "this reading"} and its weather, as a dated moment. Your wallet signs it. The image stays on your phone."
-                else "Your wallet signs one transaction. Unchart's program checks on chain that this world's seed came from your signature, registers the world to your wallet, and keeps today's reading (${state.coin?.let(MarketWeather::line) ?: "the market"}) as its first moment.",
+                if (state.registered) "Writes today down for good: ${state.coin?.let { "${it.symbol} at ${MarketWeather.price(it.price)} (${MarketWeather.change(it)})" } ?: "this reading"} and its weather, with the date. It joins your days, and your world can come back to it from any phone. Your wallet signs it."
+                else "Your wallet signs one transaction. Unchart's program checks on chain that this world's seed came from your signature, registers the world to your wallet, and keeps today's reading (${state.coin?.let(MarketWeather::line) ?: "the market"}) as its first day.",
                 modifier = Modifier.padding(top = 8.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 23.sp, color = fg.copy(alpha = 0.9f)),
             )
@@ -45,7 +45,7 @@ internal fun FreezeSheet(
                 style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg.copy(alpha = 0.78f)),
             )
             Credit(fg, state.coin)
-            GlassButton(text = if (state.registered) "Save today" else "Register", backdrop = sheetBackdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
+            GlassButton(text = if (state.registered) "Keep today" else "Register", backdrop = sheetBackdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) { GlassChip("Not now", sheetBackdrop, onCancel, dark = dark) }
     }
 }
@@ -64,15 +64,15 @@ internal fun FrozenCard(
     onClose: () -> Unit,
 ) {
     GlassSheet(backdrop, dark, progress, closeLabel = "Back to your world", onClose = onClose, sheetBackdrop = sheetBackdrop) { sheetBackdrop ->
-            Text(if (frozen.index == 0) "Registered." else "Saved.", style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Light, fontSize = 46.sp, color = fg))
+            Text(if (frozen.index == 0) "Registered." else "Kept.", style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Light, fontSize = 46.sp, color = fg))
             Text(
-                if (frozen.index == 0) "Your world is registered to your wallet, proven by your signature${domain?.let { " ($it)" }.orEmpty()}. Today is its first moment."
-                else if (domain != null) "This moment is now on Solana, signed by $domain." else "This moment is now on Solana, proven by your signature.",
+                if (frozen.index == 0) "Your world is registered to your wallet, proven by your signature${domain?.let { " ($it)" }.orEmpty()}. Today is its first day."
+                else "Today is now one of your days, on Solana${domain?.let { ", signed by $it" }.orEmpty()}. Find it in Days.",
                 modifier = Modifier.padding(top = 4.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 22.sp, color = fg.copy(alpha = 0.85f)),
             )
             Text(
-                "Moment #${frozen.index + 1} · ${frozen.line}",
+                "Day ${frozen.index + 1} · ${frozen.line}",
                 modifier = Modifier.padding(top = 14.dp),
                 style = TextStyle(fontFamily = PlexMono, fontSize = 13.sp, color = fg),
             )
