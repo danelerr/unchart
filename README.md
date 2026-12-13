@@ -28,7 +28,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. Tap the token (SOL) to follow another one: its 24-hour change sets the weather, its last 7 days draw the far
-   mountains, and the new world is painted from squares of data. Search finds any token CoinGecko lists. **Why am I
+   mountains, and the change sweeps across your world from the sun. Search finds any token CoinGecko lists. **Why am I
    seeing this?** tells you in words, and lets you preview your world if the token fell or rose 2%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
    **Widgets** adds *Window* and *Seal* to the home screen (and the lock screen where the phone allows it).
@@ -63,20 +63,23 @@ flowchart LR
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
    swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. The
-   panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker has six,
-   and search finds the rest, the long tail included.
+   panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker
+   starts with six, search finds the rest, the long tail included, and the list is yours to edit (up to ten).
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
    and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
-   rising day, slow and cold on a falling one. Then it stays still. Each animation means one thing: new data (a
-   new world, a new token) arrives as squares that turn into pigment; the same world seen again gets its color
-   back.
+   rising day, slow and cold on a falling one. Then it stays still. Each animation means one thing: a new
+   world arrives as squares of data that turn into pigment; another day for the same world (a token, day or night, a
+   "what if") sweeps out from the sun, the old painting breaking into small squares only where the change passes; the
+   same world seen again gets its color back.
 4. **Why am I seeing this?** The reason in words, from CoinGecko's numbers: "Sunny, because MON rose 6.2% in the
    last 24 hours: the sun is high and the colors are vivid. This week it's up 12%, so the far mountains end higher
    than they start." Then numbered marks on the painting itself: the sun (today), the far mountains with a dotted
    line of the token's 7 days, and the seal (your wallet). **What if MON falls 2%, stays flat or rises 2%?** previews
-   your world on that day, with the price it would mean. Worlds painted at night say so: the night comes from the
-   signature, not the clock.
-5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
+   your world on that day, with the price it would mean.
+5. **Day and night.** Every palette has both. By default your world follows the phone's dark mode; Settings can keep
+   it always by day or always at night. The market reads the same under the moon: high and bright with northern
+   lights on a good day, low behind the fog on a bad one.
+6. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
    6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
 6. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
@@ -226,12 +229,14 @@ and the way Google's own Pixel wallpapers work:
 - the wallet's .skr name and Genesis Token are read again after 6 hours, not every time the app opens;
 - in the app, the painting lives in an offscreen layer and is painted only when the world, the weather or the week
   changes, so the glass refracts a stored image (measured on a Samsung S23: from ~110 ms per frame to no frames at
-  rest). The reveal of a new world, the color coming back and the rain are drawn over that stored image, never by
-  painting the watercolor again.
+  rest). Every animation and the rain are drawn over that stored image, never by painting the watercolor again;
+- the next painting is painted out of sight in 12 bands, one per frame, with the current one still on screen, so no
+  single frame carries the whole watercolor on a modest GPU.
 
-Measured on a Samsung S23 (release build, `dumpsys gfxinfo`), going through the explanation, four weather previews,
-the token picker and a choice: 937 frames, 1.4 % late, 95th percentile 18 ms, normal thermal state. At rest, the app
-and the wallpaper draw no frames.
+Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, phone already warm at 41 °C): following another token
+from the picker, 131 frames, 5 % late; another sample world, 242 frames, 1.2 % late; "what if it rises 2%", 118 frames,
+1.7 % late. At rest, the app and the wallpaper draw no frames, and a test keeps it that way
+(`WorldStageTest.aScreenAtRestStaysAtRest`).
 
 ## Design
 
@@ -243,7 +248,7 @@ export their own glass, so the buttons inside refract the panel and not the raw 
 are adapted from Kyant0's [catalog](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0, license in
 [`licenses/`](licenses/AndroidLiquidGlass-LICENSE.txt)).
 
-The painting itself is drawn only when something changes (the weather, the reveal, the token) and kept in an
+The painting itself is drawn only when something changes (the weather, the token, day or night) and kept in an
 offscreen layer, so the glass refracts a stored image instead of recomputing the watercolor every frame. Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
 symbol of the brand: the last point of a chart that became a sun over a watercolor brushstroke.
 
