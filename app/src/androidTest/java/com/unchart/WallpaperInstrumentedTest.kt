@@ -71,7 +71,8 @@ class WallpaperInstrumentedTest {
 
     /**
      * Every palette by day and by night, on the same land. With -e nights true it writes them to the app's cache as a
-     * contact sheet to judge the nights by eye; it always checks that each night is darker than its day.
+     * contact sheet to judge the nights by eye, in the three weathers; it always checks that each night is darker than
+     * its day.
      */
     @Test fun everyPaletteHasANight() {
         val export = InstrumentationRegistry.getArguments().getString("nights") == "true"
@@ -95,7 +96,11 @@ class WallpaperInstrumentedTest {
             assertTrue("${palette.name}: night is darker", luma(night) < luma(day) - 40)
             if (export) {
                 File(context.cacheDir, "night-%02d-day.webp".format(i)).outputStream().use { day.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
-                File(context.cacheDir, "night-%02d-night.webp".format(i)).outputStream().use { night.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
+                for (mood in Mood.entries) {
+                    val image = WorldSnapshot.render(dna, Weather.of(mood), w, h, horizon = FloatArray(56) { 0.5f + 0.45f * kotlin.math.sin(it * 0.35f) }, night = true)
+                    File(context.cacheDir, "night-%02d-%s.webp".format(i, mood.name.lowercase())).outputStream().use { image.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
+                    image.recycle()
+                }
             }
             day.recycle()
             night.recycle()

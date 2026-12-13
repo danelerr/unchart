@@ -36,7 +36,7 @@ data class Palette(
     fun atNight(): Palette {
         if (night) return this
         handNight?.let { return it.copy(name = name, night = true, handNight = null) }
-        val far = floatArrayOf(0.48f, 0.36f, 0.25f, 0.15f)
+        val far = floatArrayOf(0.36f, 0.29f, 0.21f, 0.13f)
         return copy(
             // Day skies are pale; at night their hue is given more body so each family's sky stays its own.
             skyTop = nightTone(skyTop, value = 0.30f, saturation = { maxOf(it * 2.4f, 0.4f) }, blue = 0xFF0F1430.toInt(), mix = 0.5f),

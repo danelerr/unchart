@@ -26,8 +26,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +55,11 @@ import kotlin.math.tanh
 
 val Ink = Color(0xFF2B2630)
 val Paper = Color(0xFFF2ECE1)
+/** The paper of a world painted at night. */
+val NightPaper = Color(0xFF1B1B2B)
+
+/** The blank paper a world is painted on, by day or at night. */
+fun paperAt(night: Boolean) = if (night) NightPaper else Paper
 
 /** The light in Unchart's glass is warm, like the paper of the watercolor, not a cold screen white. */
 private val WarmLight = Color(0xFFFFF6EA)
@@ -107,6 +115,8 @@ fun LiquidButton(
     height: Dp = 56.dp,
     tint: Float = 0.30f,
     onClickLabel: String? = null,
+    /** The chosen one of a few: a drop of light glass on dark, or of dark glass on light. */
+    selected: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -140,8 +150,9 @@ fun LiquidButton(
                         scaleY = scale + maxDragScale * abs(sin(angle) * offset.y / size.maxDimension) * (h / width).fastCoerceAtMost(1f)
                     }
                 } else null,
-                onDrawSurface = { drawRect(surface(dark, tint)) },
+                onDrawSurface = { drawRect(if (selected) (if (dark) Paper else Ink).copy(alpha = 0.88f) else surface(dark, tint)) },
             )
+            .semantics { if (selected) this.selected = true }
             .clickable(
                 interactionSource = null,
                 indication = null,
@@ -155,7 +166,7 @@ fun LiquidButton(
             )
             .then(if (enabled) highlight.modifier.then(highlight.gestureModifier) else Modifier)
             .heightIn(min = height)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = if (height < 48.dp) 14.dp else 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -175,16 +186,19 @@ fun GlassChip(
     dark: Boolean = false,
     enabled: Boolean = true,
     onClickLabel: String? = null,
+    selected: Boolean = false,
 ) {
-    LiquidButton(onClick, backdrop, modifier, dark = dark, enabled = enabled, height = 44.dp, tint = 0.30f, onClickLabel = onClickLabel) {
+    LiquidButton(onClick, backdrop, modifier, dark = dark, enabled = enabled, height = 44.dp, tint = 0.30f, onClickLabel = onClickLabel, selected = selected) {
         Text(
             text,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 fontFamily = Sans,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = (if (dark) Paper else Ink).copy(alpha = if (enabled) 1f else 0.5f),
+                color = (if (dark != selected) Paper else Ink).copy(alpha = if (enabled) 1f else 0.5f),
             ),
         )
     }
@@ -229,13 +243,12 @@ fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable
             shown = target
             progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
         } else {
-            // "Gone" as soon as the sheet can no longer be seen, not when the spring has fully settled.
-            var told = shown == null
+            // The sheet leaves the tree as soon as it can no longer be seen, not when the spring has fully settled:
+            // what comes next (a new painting) never pays for glass that nobody sees.
             progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f)) {
-                if (!told && value < 0.05f) { told = true; gone() }
+                if (value < 0.05f && shown != null) { shown = null; gone() }
             }
-            if (!told) gone()
-            shown = null
+            if (shown != null) { shown = null; gone() }
         }
     }
     shown?.let { content(it) { progress.value } }

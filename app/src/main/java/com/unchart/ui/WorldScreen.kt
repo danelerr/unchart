@@ -3,11 +3,6 @@ package com.unchart.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.width
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,10 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,17 +39,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
-import com.unchart.world.Develop
-import com.unchart.world.Mood
 import com.unchart.world.Weather
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-
-/** Where the intro hands over to the painting: the seal is formed and starts flying to its place. */
-private const val SEAL_FORMED = 0.6f
-
-/** A new token's squares start with the first ones already on the paper, never on a blank page. */
-private const val SWAP_START = 0.1f
+import com.unchart.world.WorldDna
 
 @Composable
 fun WorldScreen(
@@ -96,10 +81,29 @@ fun WorldScreen(
     val backdrop = rememberLayerBackdrop()
     // Day or night is the person's choice (their phone's dark mode, or Settings), never the signature's.
     val wantNight = state.theme.night(isSystemInDarkTheme())
-    // The night shown: it follows [wantNight] in the frame the squares start (below), so the new painting never
-    // appears finished before them.
-    var night by remember { mutableStateOf(wantNight) }
-    val dark = night
+    val signed = state.demoIndex == null && state.address != null
+    val wanted by rememberUpdatedState(sceneOf(state, dna, signed, wantNight))
+    // The only owner of the painting and its transitions. A new world arrives from the signature or as squares; any
+    // other change sweeps out from the sun. See [WorldStage].
+    val stage = remember { WorldStage(wanted, newWorld = state.justPainted, intro = state.signature != null) }
+    val latest by rememberUpdatedState(state)
+    // The world never changes under a sheet (the person is reading, and repainting under its glass costs twice as
+    // much): it waits until the sheet has left.
+    var covered by remember { mutableStateOf(false) }
+    LaunchedEffect(state.choosingToken, state.showingSettings) { if (state.choosingToken || state.showingSettings) covered = true }
+    LaunchedEffect(stage) {
+        stage.follow(
+            wanted = { if (covered) null else wanted },
+            signature = { latest.justPainted && latest.signature != null },
+            // Shows what the signature made, or the explanation the first time.
+            onShown = { if (latest.justPainted && stage.said.picture.dna === latest.dna) onRevealDone() },
+        )
+    }
+    // What the words describe is what the landscape shows: both change together.
+    val said = stage.said
+    val coin = said.coin
+    val dark = said.picture.night
+    val introShown by remember(stage) { derivedStateOf { stage.intro < 1f } }
     val fg = if (dark) Paper else Ink
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(dark) {
@@ -110,24 +114,9 @@ fun WorldScreen(
         onDispose { if (previous != null) bars.isAppearanceLightStatusBars = previous }
     }
 
-    // The world changes once per chosen token, never while the glass slides over the list, and only after the
-    // sheet has left: painting the watercolor costs about 50 ms of GPU on an S23, and under the sheet's glass about
-    // twice that, so it waits for a moment when only the grey "color comes back" frame is on screen.
-    var held by remember { mutableStateOf<Coin?>(null) }
-    LaunchedEffect(state.choosingToken) { if (state.choosingToken) held = state.coin }
-    val shownCoin = held ?: state.coin
-
-    val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
-    val target = state.preview?.let { MarketWeather.weather(it) } ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
-    // The weather and the week change at once: the watercolor is painted once per change, never frame by frame
-    // (measured on an S23: blending them repainted it every frame, ~73 ms each). The transition is the cheap
-    // "color comes back" effect below.
-    val shown = target
-    val horizon = shownCoin?.horizon
     val panelBackdrop = rememberLayerBackdrop()
     // One glass layer shared by every sheet (only one is open at a time), instead of a new one per sheet.
     val sheetBackdrop = rememberLayerBackdrop()
-    val signed = state.demoIndex == null && state.address != null
     var showWidgets by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(false) }
@@ -145,73 +134,13 @@ fun WorldScreen(
         }
     }
 
-    // Right after signing: the signature's bytes become the seal (the intro), then the world is painted from squares
-    // of data into watercolor (the reveal) while the seal flies to its place. A tap skips it. There are no fixed
-    // waits: both are animations, so they follow the system's animation scale (instant with animations off).
-    val reveal = remember(dna) { Animatable(if (state.justPainted) 0f else 1f) }
-    val intro = remember(dna) { Animatable(if (state.justPainted && state.signature != null) 0f else 1f) }
-    // Only crossing these lines recomposes the screen; every frame in between is drawing only.
-    val revealed by remember(reveal) { derivedStateOf { reveal.value >= 1f } }
-    val introShown by remember(intro) { derivedStateOf { intro.value < 1f } }
-    var skipped by remember(dna) { mutableStateOf(false) }
-    LaunchedEffect(dna, skipped) {
-        if (skipped) {
-            intro.snapTo(1f)
-            reveal.snapTo(1f)
-        } else {
-            // The seal forms in the first 60% of the intro; then the world is painted while the seal flies.
-            if (intro.value < SEAL_FORMED) intro.animateTo(SEAL_FORMED, tween(2900, easing = LinearEasing))
-            coroutineScope {
-                if (intro.value < 1f) launch { intro.animateTo(1f, tween(1900, easing = LinearEasing)) }
-                if (reveal.value < 1f) reveal.animateTo(1f, tween(1550, easing = LinearEasing))
-            }
-        }
-        onRevealDone() // shows what the signature made, or the explanation the first time
-    }
-    // Each animation means one thing. New data (a new world, another sample, another token): the squares of data
-    // turn into pigment. The same world seen again (opening the app, a "what if" preview): the color comes back from
-    // the sun, as on the wallpaper. Both are drawn over the stored painting, never by repainting it.
-    val develop = remember { Animatable(1f) }
-    // New data on the same screen (another token, day or night) arrives as a mosaic. The old painting breaks into
-    // squares first (cheap: an effect over the stored painting), then the new one is painted under that mosaic: the
-    // moment the GPU spends painting it (~0.4 s on a POCO X3 NFC) shows squares, never a frozen old world. Then the
-    // watercolor washes over it. [swap]: 1 = the painting, SWAP_START = the full mosaic. Read only while drawing.
-    var swap by remember { mutableFloatStateOf(1f) }
-    val transitions = rememberCoroutineScope()
-    suspend fun breakIntoSquares() {
-        if (swap > SWAP_START) animate(swap, SWAP_START, animationSpec = tween(260, easing = LinearEasing)) { value, _ -> swap = value }
-    }
-    // Day or night chosen in Settings changes once the sheet has left (under its glass the repaint and the mosaic cost
-    // about twice as much); a change of the phone's dark mode changes it right away.
-    var settingsOnScreen by remember { mutableStateOf(false) }
-    LaunchedEffect(state.showingSettings) { if (state.showingSettings) settingsOnScreen = true }
-    LaunchedEffect(wantNight, settingsOnScreen) {
-        if (wantNight == night || settingsOnScreen) return@LaunchedEffect
-        breakIntoSquares()
-        swap = SWAP_START
-        night = wantNight
-    }
-    val shownMood = state.preview?.let { MarketWeather.mood(it) } ?: shownCoin?.let(MarketWeather::mood) ?: Mood.Clear
-    val reading = Triple(dna, shownCoin?.id, state.preview)
-    LaunchedEffect(reading, night) {
-        if (state.justPainted) return@LaunchedEffect
-        if (swap < 1f) {
-            develop.snapTo(1f)
-            animate(swap, 1f, animationSpec = tween(1200, easing = LinearEasing)) { value, _ -> swap = value }
-        } else {
-            develop.snapTo(0f)
-            develop.animateTo(1f, tween((Develop.seconds(shownMood) * 1000).toInt(), easing = FastOutSlowInEasing))
-        }
-    }
-
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(dna, shown, Modifier.fillMaxSize(), reveal = { reveal.value }, swap = { swap }, genesis = state.seeker?.isGenesis == true && state.demoIndex == null, horizon = horizon,
-                develop = { develop.value }, warmth = state.preview?.let { MarketWeather.score(it) } ?: shownCoin?.let(MarketWeather::score) ?: 0f, sealed = signed && revealed, night = night)
+            WorldCanvas(stage, Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
-            enabled = !state.showingGuide) { if (state.justPainted) skipped = true else clean = !clean })
+            enabled = !state.showingGuide) { if (state.justPainted) stage.skip() else clean = !clean })
         if (!clean && !state.showingGuide && !state.justPainted) Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
@@ -242,24 +171,24 @@ fun WorldScreen(
                 Text(name, Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 10.dp),
                     style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Light, fontSize = 18.sp, color = fg.copy(alpha = 0.85f)))
             }
-            Presence(if (revealed) Unit else null) { _, progress ->
+            Presence(Unit) { _, progress ->
                 Column(
                     Modifier.fillMaxWidth().glassPanel(backdrop, dark, exported = panelBackdrop, layerBlock = sheetLayer(progress))
                         .swallowTaps().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (state.coin == null) "Sample" else liveMood.label, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = fg))
-                            Text(state.coin?.let(MarketWeather::because) ?: if (state.refreshing) "Reading the market…" else "No reading yet",
+                            Text(if (coin == null) "Sample" else MarketWeather.mood(coin).label, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, lineHeight = 40.sp, color = fg))
+                            Text(coin?.let(MarketWeather::because) ?: if (state.refreshing) "Reading the market…" else "No reading yet",
                                 style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 20.sp, color = fg))
                         }
                         LiquidButton(onClick = onOpenTokens, backdrop = panelBackdrop, dark = dark, height = 48.dp, tint = 0.32f, onClickLabel = "Choose a token") {
-                            CoinIcon(state.coin?.image, 20.dp)
-                            Text(state.coin?.symbol ?: "Token", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
+                            CoinIcon(coin?.image, 20.dp)
+                            Text(coin?.symbol ?: "Token", style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
                             Text("›", style = TextStyle(fontFamily = Sans, fontSize = 17.sp, color = fg))
                         }
                     }
-                    state.coin?.takeIf { it.horizon.size == 56 }?.let { coin ->
+                    coin?.takeIf { it.horizon.size == 56 }?.let { coin ->
                         Text(
                             "The far mountains are ${coin.symbol}'s last 7 days (${MarketWeather.change7d(coin)}).",
                             modifier = Modifier.padding(top = 4.dp),
@@ -268,21 +197,21 @@ fun WorldScreen(
                     }
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassChip("Why am I seeing this?", panelBackdrop, onHowItWorks, dark = dark)
-                        if (state.offline || state.coin?.let { MarketWeather.isStale(it) } == true) {
-                            GlassChip(if (state.refreshing) "Refreshing…" else if (state.coin == null) "Retry" else "Refresh", panelBackdrop, onRefresh, dark = dark,
-                                onClickLabel = if (state.coin == null) "No connection. Retry" else "Saved reading. Refresh")
+                        if (state.offline || coin?.let { MarketWeather.isStale(it) } == true) {
+                            GlassChip(if (state.refreshing) "Refreshing…" else if (coin == null) "Retry" else "Refresh", panelBackdrop, onRefresh, dark = dark,
+                                onClickLabel = if (coin == null) "No connection. Retry" else "Saved reading. Refresh")
                         }
                     }
                     GlassButton("Set as wallpaper", panelBackdrop, onSetWallpaper, Modifier.padding(top = 10.dp), dark = dark)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GlassChip("Widgets", panelBackdrop, { showWidgets = true }, Modifier.weight(1f), dark = dark)
-                        if (state.demoIndex != null) GlassChip("Another sample", panelBackdrop, onNextDemo, Modifier.weight(1f), dark = dark)
+                        if (state.demoIndex != null) GlassChip("Another sample", panelBackdrop, onNextDemo, Modifier.weight(1.5f), dark = dark)
                         else GlassChip(if (state.freezing) "Saving…" else if (state.registered) "Save today" else "Register my world", panelBackdrop,
-                            onAskFreeze, Modifier.weight(1f), dark = dark, enabled = !state.freezing)
+                            onAskFreeze, Modifier.weight(1.5f), dark = dark, enabled = !state.freezing)
                     }
                     if (state.freezing) Body("Waiting for Solana…", fg)
                     state.message?.let { Body(it, fg) }
-                    Credit(fg, state.coin)
+                    Credit(fg, coin)
                 }
             }
         }
@@ -309,17 +238,9 @@ fun WorldScreen(
             }
         }
         if (state.showingGuide) {
-            ExplainOverlay(state, dna, shown, horizon, sealed = signed, night = night, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
+            ExplainOverlay(state, said, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
         }
-        Presence(if (state.choosingToken) Unit else null, onGone = {
-            transitions.launch {
-                if (held?.id != state.coin?.id) {
-                    breakIntoSquares()
-                    swap = SWAP_START
-                }
-                held = null
-            }
-        }) { _, progress ->
+        Presence(if (state.choosingToken) Unit else null, onGone = { covered = false }) { _, progress ->
             TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
                 onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched, onAdd = onAddToken, onRemove = onRemoveToken)
         }
@@ -340,12 +261,27 @@ fun WorldScreen(
                 }
             }
         }
-        Presence(if (state.showingSettings) Unit else null, onGone = { settingsOnScreen = false }) { _, progress ->
+        Presence(if (state.showingSettings) Unit else null, onGone = { covered = false }) { _, progress ->
             SettingsSheet(state.theme, backdrop, sheetBackdrop, dark, progress, onTheme, onCloseSettings)
         }
         // Last, above everything: the signature becoming the seal and the world.
         if (introShown && state.signature != null) {
-            SignatureIntro(state.signature, dna) { intro.value }
+            SignatureIntro(state.signature, dna, wantNight) { stage.intro }
         }
     }
+}
+
+/** The scene the current state asks for. */
+private fun sceneOf(state: UiState, dna: WorldDna, signed: Boolean, night: Boolean): Scene {
+    val coin = state.coin
+    // Tenths of a percent are all anyone can see in a landscape: a smaller move doesn't repaint it. Cut, not rounded,
+    // so a day never crosses into the next weather word (see MarketWeather.mood).
+    fun tenths(change: Double) = kotlin.math.truncate(change * 10) / 10
+    val weather = state.preview?.let { MarketWeather.weather(it) }
+        ?: coin?.let { MarketWeather.weather(tenths(it.change24h), tenths(it.change1h)) }
+        ?: Weather.Clear
+    return Scene(
+        Picture(dna, weather, coin?.horizon?.takeIf { it.size == 56 }?.asList(), genesis = signed && state.seeker?.isGenesis == true, sealed = signed, night = night),
+        coin, state.preview,
+    )
 }

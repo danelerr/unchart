@@ -2,9 +2,6 @@ package com.unchart.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,8 +35,6 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
-import com.unchart.world.Develop
-import com.unchart.world.Mood
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 
@@ -52,21 +48,21 @@ fun WelcomeScreen(
     onTheme: (com.unchart.world.Theme) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
-    // Day or night changes once the settings sheet has left, not under its glass (see WorldScreen).
     val wantNight = state.theme.night(isSystemInDarkTheme())
-    var night by remember { mutableStateOf(wantNight) }
-    var settingsOnScreen by remember { mutableStateOf(false) }
-    LaunchedEffect(state.showingSettings) { if (state.showingSettings) settingsOnScreen = true }
-    LaunchedEffect(wantNight, settingsOnScreen) { if (!settingsOnScreen) night = wantNight }
-    val top = if (night) Paper else Ink
+    // Day or night changes once the settings sheet has left, not under its glass (see WorldScreen).
+    var covered by remember { mutableStateOf(false) }
+    LaunchedEffect(state.showingSettings) { if (state.showingSettings) covered = true }
     val world = remember { WorldDna.demo(0) }
-    var signing by remember { mutableStateOf(false) }
+    val wanted by rememberUpdatedState(Picture(world, Weather.Bloom, night = wantNight))
     // The first thing anyone sees: color flooding back into a grey world, from the sun.
-    val develop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { develop.animateTo(1f, tween((Develop.seconds(Mood.Bloom) * 1000).toInt(), easing = FastOutSlowInEasing)) }
+    val stage = remember { WorldStage(Scene(wanted, warmth = 1f), newWorld = false, intro = false) }
+    LaunchedEffect(stage) { stage.follow({ if (covered) null else Scene(wanted, warmth = 1f) }) }
+    val night = stage.said.picture.night
+    val top = if (night) Paper else Ink
+    var signing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            WorldCanvas(world, Weather.Bloom, Modifier.fillMaxSize(), develop = { develop.value }, warmth = 1f, night = night)
+            WorldCanvas(stage, Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.74f), Ink.copy(alpha = 0.96f)))))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp, vertical = 18.dp)) {
@@ -92,7 +88,7 @@ fun WelcomeScreen(
         if (signing) WalletSheet(backdrop, onPaint = { signing = false; onPaint() }, onClose = { signing = false })
         BackHandler(state.showingSettings, onCloseSettings)
         val sheetBackdrop = rememberLayerBackdrop()
-        Presence(if (state.showingSettings) Unit else null, onGone = { settingsOnScreen = false }) { _, progress ->
+        Presence(if (state.showingSettings) Unit else null, onGone = { covered = false }) { _, progress ->
             SettingsSheet(state.theme, backdrop, sheetBackdrop, night, progress, onTheme, onCloseSettings)
         }
     }

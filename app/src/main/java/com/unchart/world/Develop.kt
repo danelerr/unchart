@@ -2,6 +2,8 @@ package com.unchart.world
 
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import kotlin.math.hypot
+import kotlin.math.max
 
 /**
  * "Color comes back": the moment the wallpaper is seen, the painting starts drained to grey on paper and the color
@@ -67,22 +69,20 @@ half4 main(float2 fc) {
 class Develop {
     val shader = RuntimeShader(DEVELOP_SHADER)
 
-    init {
-        shader.setColorUniform("uPaper", android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
-    }
-
     /**
      * @param sun the sun in pixels, where the color starts.
      * @param progress 0 = grey paper, 1 = the painting.
      * @param warmth -1 for a falling token, 0 flat, 1 rising: the color of the wet edge.
+     * @param night the world is shown at night: its drained grey is the grey of dusk, not of white paper.
      */
-    fun update(image: Shader, width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float) {
+    fun update(image: Shader, width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float, night: Boolean) {
         shader.setInputShader("image", image)
-        uniforms(width, height, sun, progress, warmth)
+        uniforms(width, height, sun, progress, warmth, night)
     }
 
     /** Same, for a RenderEffect, where the layer being drawn is the image. */
-    fun uniforms(width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float) {
+    fun uniforms(width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float, night: Boolean) {
+        shader.setColorUniform("uPaper", if (night) android.graphics.Color.rgb(0x3A, 0x3B, 0x4C) else android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uSun", sun.first, sun.second)
         shader.setFloatUniform("uProgress", progress)
@@ -106,19 +106,17 @@ class Develop {
 }
 
 /**
- * The reveal after painting a new world, "pixels to pigment": the world first appears as a grid of squares, darker
- * cells bigger, like a halftone chart; then the watercolor washes over it cell by cell, left to right, the gesture of
- * the Unchart mark. Like [DEVELOP_SHADER] it works over the finished painting (each square takes the painting's
- * color at its center), so the watercolor is painted once and never again while the reveal plays.
+ * A new world arriving, "pixels to pigment": it first appears as a grid of squares, darker cells bigger, like a
+ * halftone chart (lighter cells at night); then the watercolor washes over it cell by cell, left to right, the gesture
+ * of the Unchart mark. Everything not painted yet is clear, so the squares land on whatever is below: the blank paper
+ * after signing, or the world that was there before. Like [DEVELOP_SHADER] it works over the finished painting (each
+ * square takes the painting's color at its center), so the watercolor is painted once and never again while it plays.
  */
 const val REVEAL_SHADER = """
 uniform shader image;
 uniform float2 iResolution;
 uniform float uReveal;
-// 0: a new world, from blank paper. 1: the same screen taking new data (a token, day or night): the new painting
-// starts as a mosaic of its own colors, never as a blank page, and the watercolor washes over it.
-uniform float uMosaic;
-layout(color) uniform half4 uPaper;
+uniform float uNight;
 
 float hash12(float2 p) {
     float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
@@ -142,25 +140,21 @@ half4 main(float2 fragCoord) {
     }
     float2 center = (cell + 0.5) * cellPx;
     float2 local = (fragCoord - center) / cellPx;
-    float3 cellCol = image.eval(center).rgb;
+    // Squares cut by the screen's edge take their color from inside it.
+    float3 cellCol = image.eval(min(center, iResolution - 1.0)).rgb;
     float luma = dot(cellCol, float3(0.299, 0.587, 0.114));
-    // Squares are drawn left to right, like a chart: big where the world is dark, tiny where it is light.
+    // Squares are drawn left to right, like a chart: big where the world has ink (at night, where it has light).
     float born = uv.x * 0.12 + n * 0.06;
     float emerge = smoothstep(born, born + 0.12, uReveal);
-    float halfSide = emerge * mix(0.47, 0.09, smoothstep(0.3, 0.92, luma));
+    float big = uNight > 0.5 ? smoothstep(0.06, 0.5, luma) : 1.0 - smoothstep(0.3, 0.92, luma);
+    float halfSide = emerge * mix(0.09, 0.47, big);
     float edge = max(abs(local.x), abs(local.y));
-    float square = 1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge);
-    // They start in ink, as data, and take the world's colors just before the watercolor arrives.
-    float3 ink = float3(0.17, 0.15, 0.19);
+    float square = emerge * (1.0 - smoothstep(halfSide - 0.025, halfSide + 0.025, edge));
+    // They start in ink (chalk at night), as data, and take the world's colors just before the watercolor arrives.
+    float3 ink = uNight > 0.5 ? float3(0.80, 0.78, 0.76) : float3(0.17, 0.15, 0.19);
     float3 squareCol = mix(ink, cellCol * 0.94, smoothstep(0.16, 0.38, uReveal));
-    float3 col = mix(float3(uPaper.rgb), squareCol, square);
-    if (uMosaic > 0.5) {
-        // Every cell a tile of the new painting's color, with a hairline of shade between tiles.
-        float tile = 1.0 - smoothstep(0.44, 0.5, edge);
-        col = cellCol * mix(0.86, 1.0, tile);
-    }
-    col = mix(col, painted, wash);
-    return half4(half3(col), 1.0);
+    float a = mix(square, 1.0, wash);
+    return half4(half3(mix(squareCol, painted, wash) * a), a);
 }
 """
 
@@ -168,17 +162,74 @@ half4 main(float2 fragCoord) {
 class Reveal {
     val shader = RuntimeShader(REVEAL_SHADER)
 
-    init {
-        shader.setColorUniform("uPaper", android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
-    }
-
-    /**
-     * @param progress 0 = blank paper (or the full mosaic), 1 = the painting.
-     * @param mosaic the same screen taking new data: start from a mosaic of the new painting, not from paper.
-     */
-    fun uniforms(width: Float, height: Float, progress: Float, mosaic: Boolean = false) {
+    /** @param progress 0 = nothing on the paper yet, 1 = the painting. */
+    fun uniforms(width: Float, height: Float, progress: Float, night: Boolean) {
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uReveal", progress)
-        shader.setFloatUniform("uMosaic", if (mosaic) 1f else 0f)
+        shader.setFloatUniform("uNight", if (night) 1f else 0f)
+    }
+}
+
+/**
+ * One world giving way to the next (another token, day or night, a "what if" day): a front spreads out from the new
+ * sun, and where it passes the old painting breaks into small squares of its own pigment that shrink away and uncover
+ * the new painting underneath. It runs over the old painting only, and only the front moves: ahead of it the old
+ * world is untouched, behind it the new one is finished.
+ */
+const val SWEEP_SHADER = """
+uniform shader image;
+uniform float2 iResolution;
+uniform float2 uSun;
+uniform float uReach;
+uniform float uSweep;
+
+float hash12(float2 p) {
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+half4 main(float2 fc) {
+    // Squares of two sizes: most small, some twice as big.
+    float unit = 22.0 * iResolution.y / 2400.0;
+    float big = step(0.68, hash12(floor(fc / (unit * 2.0)) + 11.7));
+    float cellPx = unit * (1.0 + big);
+    float2 cell = floor(fc / cellPx);
+    float2 center = (cell + 0.5) * cellPx;
+    float n = hash12(cell + 3.1 + big * 57.0);
+
+    // Distance from the sun: 0 at the sun, 1 at the farthest corner. Each square leaves a little sooner or later.
+    float d = length(center - uSun) / uReach;
+    float front = uSweep * 1.36 - 0.02;
+    float gone = clamp((front - d - n * 0.16) / 0.18, 0.0, 1.0);
+    if (gone <= 0.0) {
+        return image.eval(fc);
+    }
+    if (gone >= 1.0) {
+        return half4(0.0);
+    }
+    // First the watercolor inside the square settles into one flat color, then the square shrinks to nothing.
+    float3 col = mix(image.eval(fc).rgb, image.eval(min(center, iResolution - 1.0)).rgb, smoothstep(0.0, 0.3, gone));
+    float2 local = abs(fc - center) / cellPx;
+    float aa = 0.7 / cellPx;
+    float halfSide = mix(0.5 + aa, 0.0, gone * gone * (3.0 - 2.0 * gone));
+    float a = 1.0 - smoothstep(halfSide - aa, halfSide + aa, max(local.x, local.y));
+    return half4(half3(col * a), a);
+}
+"""
+
+/** Feeds [SWEEP_SHADER], for a RenderEffect over the painting that leaves. */
+class Sweep {
+    val shader = RuntimeShader(SWEEP_SHADER)
+
+    /**
+     * @param sun where the front starts, in pixels: the new world's sun.
+     * @param progress 0 = the old painting whole, 1 = gone.
+     */
+    fun uniforms(width: Float, height: Float, sun: Pair<Float, Float>, progress: Float) {
+        shader.setFloatUniform("iResolution", width, height)
+        shader.setFloatUniform("uSun", sun.first, sun.second)
+        shader.setFloatUniform("uReach", hypot(max(sun.first, width - sun.first), max(sun.second, height - sun.second)))
+        shader.setFloatUniform("uSweep", progress)
     }
 }

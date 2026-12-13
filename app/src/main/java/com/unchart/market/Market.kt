@@ -218,12 +218,13 @@ object MarketWeather {
 
     /**
      * "Why am I seeing this?" in words, from CoinGecko's numbers: the last 24 hours (the weather), the week (the far
-     * mountains) and a fast last hour (rain).
+     * mountains) and a fast last hour (rain). At [night] the moon stands where the sun was.
      */
-    fun why(coin: Coin): String {
+    fun why(coin: Coin, night: Boolean = false): String {
         val day = when (mood(coin)) {
-            Mood.Bloom -> "Sunny, because ${coin.symbol} rose ${percent(coin.change24h)} in the last 24 hours: the sun is high and the colors are vivid."
-            Mood.Mist -> "Foggy, because ${coin.symbol} fell ${percent(coin.change24h)} in the last 24 hours: the color drains, the sun sinks and it rains."
+            Mood.Bloom -> "Sunny, because ${coin.symbol} rose ${percent(coin.change24h)} in the last 24 hours: " +
+                if (night) "the moon is high and the northern lights are out." else "the sun is high and the colors are vivid."
+            Mood.Mist -> "Foggy, because ${coin.symbol} fell ${percent(coin.change24h)} in the last 24 hours: the color drains, the ${if (night) "moon" else "sun"} sinks and it rains."
             Mood.Clear -> "Clear, because ${coin.symbol} moved less than 1% in the last 24 hours (${change(coin)}): a calm day."
         }
         val week = if (!coin.change7d.isFinite()) "" else if (coin.change7d >= 0)

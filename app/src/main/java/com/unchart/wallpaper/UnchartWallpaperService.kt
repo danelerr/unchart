@@ -262,7 +262,7 @@ class UnchartWallpaperService : WallpaperService() {
             try {
                 val w = canvas.width.toFloat()
                 val h = canvas.height.toFloat()
-                develop.update(image, w, h, Develop.sunPixels(dna, to, w, h), progress, warmth)
+                develop.update(image, w, h, Develop.sunPixels(dna, to, w, h), progress, warmth, night)
                 canvas.drawPaint(developPaint)
                 // The painter's signature: the wallet's .skr name, low on the right like on a canvas.
                 // Only on a surface known to be the home screen, never on the lock screen.

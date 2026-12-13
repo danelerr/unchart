@@ -7,9 +7,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 import com.unchart.ui.WelcomeScreen
@@ -90,59 +93,67 @@ class MainActivity : ComponentActivity() {
             UnchartTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-                if (state.dna == null) {
-                    WelcomeScreen(
-                        state = state,
-                        onPaint = { paintOrExplain() },
-                        onExplore = viewModel::explore,
-                        onShowSettings = viewModel::showSettings,
-                        onCloseSettings = viewModel::closeSettings,
-                        onTheme = viewModel::setTheme,
-                    )
-                } else {
-                    WorldScreen(
-                        state = state,
-                        onNextDemo = viewModel::nextDemo,
-                        onSetWallpaper = ::openWallpaperPicker,
-                        onSignOut = viewModel::signOut,
-                        onRevealDone = viewModel::revealDone,
-                        onOpenTokens = viewModel::openTokens,
-                        onChooseToken = viewModel::chooseToken,
-                        onCloseTokens = viewModel::closeTokens,
-                        onAskFreeze = viewModel::askFreeze,
-                        onFreeze = { viewModel.freeze(this) },
-                        onCancelFreeze = viewModel::cancelFreeze,
-                        onCloseFrozen = viewModel::closeFrozen,
-                        onOpenUrl = { url ->
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                            } catch (_: android.content.ActivityNotFoundException) {
-                                Toast.makeText(this, "Install a browser to open the explorer.", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onAddWidget = ::pinWidget,
-                        onPaint = { paintOrExplain() },
-                        onPreview = viewModel::preview,
-                        onRefresh = { viewModel.refreshMarket(force = true) },
-                        onStorySkip = viewModel::skipStory,
-                        onHowItWorks = viewModel::startStory,
-                        onSearch = viewModel::searchTokens,
-                        onChooseSearched = { hit -> viewModel.chooseSearched(hit) },
-                        onShowWorld = viewModel::showWorld,
-                        onCloseWorld = viewModel::closeWorld,
-                        onSwitchWallet = {
-                            val always = alwaysOpenedWallet()
-                            if (always == null) viewModel.switchWallet(this) else viewModel.showWalletHint(always.first, always.second)
-                        },
-                        onWalletSettings = { pkg -> openAppSettings(pkg) },
-                        onContinueWallet = { viewModel.switchWallet(this) },
-                        onCloseWalletHint = viewModel::closeWalletHint,
-                        onShowSettings = viewModel::showSettings,
-                        onCloseSettings = viewModel::closeSettings,
-                        onTheme = viewModel::setTheme,
-                        onAddToken = viewModel::addToken,
-                        onRemoveToken = viewModel::removeToken,
-                    )
+                // The last world shown: after signing out it stays painted while the welcome comes in over it.
+                val lastWorld = remember { arrayOf(state) }
+                if (state.dna != null) lastWorld[0] = state
+
+                // The two screens melt into each other: no hard cut from the welcome painting to blank paper.
+                Crossfade(state.dna == null, animationSpec = tween(350), label = "screen") { welcome ->
+                    if (welcome) {
+                        WelcomeScreen(
+                            state = state,
+                            onPaint = { paintOrExplain() },
+                            // While the screens melt, the welcome can still take a second tap.
+                            onExplore = { if (state.dna == null) viewModel.explore() },
+                            onShowSettings = viewModel::showSettings,
+                            onCloseSettings = viewModel::closeSettings,
+                            onTheme = viewModel::setTheme,
+                        )
+                    } else {
+                        WorldScreen(
+                            state = lastWorld[0],
+                            onNextDemo = viewModel::nextDemo,
+                            onSetWallpaper = ::openWallpaperPicker,
+                            onSignOut = viewModel::signOut,
+                            onRevealDone = viewModel::revealDone,
+                            onOpenTokens = viewModel::openTokens,
+                            onChooseToken = viewModel::chooseToken,
+                            onCloseTokens = viewModel::closeTokens,
+                            onAskFreeze = viewModel::askFreeze,
+                            onFreeze = { viewModel.freeze(this) },
+                            onCancelFreeze = viewModel::cancelFreeze,
+                            onCloseFrozen = viewModel::closeFrozen,
+                            onOpenUrl = { url ->
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    Toast.makeText(this, "Install a browser to open the explorer.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onAddWidget = ::pinWidget,
+                            onPaint = { paintOrExplain() },
+                            onPreview = viewModel::preview,
+                            onRefresh = { viewModel.refreshMarket(force = true) },
+                            onStorySkip = viewModel::skipStory,
+                            onHowItWorks = viewModel::startStory,
+                            onSearch = viewModel::searchTokens,
+                            onChooseSearched = { hit -> viewModel.chooseSearched(hit) },
+                            onShowWorld = viewModel::showWorld,
+                            onCloseWorld = viewModel::closeWorld,
+                            onSwitchWallet = {
+                                val always = alwaysOpenedWallet()
+                                if (always == null) viewModel.switchWallet(this) else viewModel.showWalletHint(always.first, always.second)
+                            },
+                            onWalletSettings = { pkg -> openAppSettings(pkg) },
+                            onContinueWallet = { viewModel.switchWallet(this) },
+                            onCloseWalletHint = viewModel::closeWalletHint,
+                            onShowSettings = viewModel::showSettings,
+                            onCloseSettings = viewModel::closeSettings,
+                            onTheme = viewModel::setTheme,
+                            onAddToken = viewModel::addToken,
+                            onRemoveToken = viewModel::removeToken,
+                        )
+                    }
                 }
                 SeekerConnectDialogs(viewModel.dialogs)
             }

@@ -51,7 +51,7 @@ import com.unchart.UiState
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
 import com.unchart.world.Land
-import com.unchart.world.Weather
+import com.unchart.world.Theme
 import com.unchart.world.WorldDna
 import com.unchart.world.sealCenter
 import com.unchart.world.sealSize
@@ -69,8 +69,10 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  * world is painted underneath. The squares are the brand's "pixels to pigment".
  */
 @Composable
-fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
+fun SignatureIntro(signature: ByteArray, dna: WorldDna, night: Boolean, progress: () -> Float) {
     val seal = remember(dna) { dna.seal }
+    val paper = paperAt(night)
+    val inkColor = if (night) Paper else Ink
     // Three captions: only moving from one to the next recomposes. Everything else reads the progress while drawing.
     val step by remember(progress) { derivedStateOf { progress().let { if (it < 0.36f) 0 else if (it < 0.62f) 1 else 2 } } }
     val caption = IntroCaptions[step]
@@ -79,7 +81,8 @@ fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
         val h = constraints.maxHeight.toFloat()
         Canvas(Modifier.fillMaxSize()) {
             val t = progress()
-            drawRect(Paper.copy(alpha = 1f - smooth(phase(t, 0.62f, 0.9f))))
+            // The sheet of paper slides in over whatever was on screen, and gives way once the seal is flying.
+            drawRect(paper.copy(alpha = smooth(phase(t, 0f, 0.05f)) * (1f - smooth(phase(t, 0.62f, 0.9f)))))
             val grid = w * 0.62f
             val (sx, sy) = sealCenter(w, h)
             val endSide = sealSize(w) * 0.72f
@@ -95,7 +98,7 @@ fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
                 if (appear <= 0f) continue
                 val byte = (signature.getOrElse(i) { 0 }.toInt() and 0xFF) / 255f
                 val ink = lerp(0.12f + 0.78f * byte, if (seal[i]) 0.95f else 0.05f, toSeal)
-                val color = lerp(Ink, Vermilion, toSeal).copy(alpha = ink * appear * fade)
+                val color = lerp(inkColor, Vermilion, toSeal).copy(alpha = ink * appear * fade)
                 val gap = cell * lerp(0.14f, 0.1f, toSeal)
                 val x = cx - side / 2f + (i % 8) * cell
                 val y = cy - side / 2f + (i / 8) * cell
@@ -118,9 +121,9 @@ fun SignatureIntro(signature: ByteArray, dna: WorldDna, progress: () -> Float) {
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(caption.first, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = Ink, textAlign = TextAlign.Center))
-            Text(caption.second, Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = Ink.copy(alpha = 0.8f), textAlign = TextAlign.Center))
-            Text("Tap to skip", Modifier.padding(top = 18.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink.copy(alpha = 0.55f), textAlign = TextAlign.Center))
+            Text(caption.first, style = TextStyle(fontFamily = Fraunces, fontSize = 32.sp, color = inkColor, textAlign = TextAlign.Center))
+            Text(caption.second, Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = inkColor.copy(alpha = 0.8f), textAlign = TextAlign.Center))
+            Text("Tap to skip", Modifier.padding(top = 18.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = inkColor.copy(alpha = 0.55f), textAlign = TextAlign.Center))
         }
     }
 }
@@ -195,23 +198,20 @@ private val WhatIf = listOf(-2.0 to "Falls 2%", 0.0 to "Flat", 2.0 to "Rises 2%"
 @Composable
 fun ExplainOverlay(
     state: UiState,
-    dna: WorldDna,
-    weather: Weather,
-    horizon: FloatArray?,
-    sealed: Boolean,
-    night: Boolean,
+    /** What the landscape shows right now: the marks sit on it. */
+    said: Scene,
     backdrop: Backdrop,
     onPreview: (Double?) -> Unit,
     onClose: () -> Unit,
 ) {
-    val coin = state.coin
-    val symbol = coin?.symbol ?: "your token"
+    val coin = said.coin
+    val (dna, weather, week, _, sealed, night) = said.picture
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.copy(alpha = 0.18f))) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val (sunX, sunY) = Develop.sunPixels(dna, weather, w, h)
-        val ridge = horizon?.takeIf { it.size == 56 }?.let { week -> ridgePoints(dna, week, w, h) }
+        val ridge = week?.let { ridgePoints(dna, it, w, h) }
         val (sealX, sealY) = sealCenter(w, h)
 
         val markerR = with(density) { 13.dp.toPx() }
@@ -220,7 +220,8 @@ fun ExplainOverlay(
         val ridgeMark = ridge?.maxByOrNull { -it.y }?.let { Offset(it.x.coerceIn(markerR * 2, w - markerR * 2), it.y - markerR * 2.2f) }
         val sealMark = Offset(sealX - sealSize(w) / 2f - markerR * 1.8f, sealY)
         Canvas(Modifier.fillMaxSize()) {
-            val line = Paper.copy(alpha = 0.95f)
+            // Chalk at night, ink by day, so the marks show on any land.
+            val line = (if (night) Paper else Ink).copy(alpha = 0.92f)
             // The week, traced on the ridge.
             ridge?.let { pts ->
                 for (i in 0 until pts.size - 1) {
@@ -232,7 +233,7 @@ fun ExplainOverlay(
             drawCircle(line, 4.dp.toPx(), Offset(sunX, sunY), style = Stroke(2.dp.toPx()))
             drawLine(line, Offset(sunX, sunY), sunMark, strokeWidth = 1.5.dp.toPx())
             val marks = listOfNotNull(sunMark, ridgeMark, sealMark.takeIf { sealed })
-            marks.forEach { drawCircle(Ink.copy(alpha = 0.85f), markerR, it); drawCircle(line, markerR, it, style = Stroke(1.5.dp.toPx())) }
+            marks.forEach { drawCircle(Ink.copy(alpha = 0.9f), markerR, it); drawCircle(Paper, markerR, it, style = Stroke(1.5.dp.toPx())) }
         }
         fun at(x: Float, y: Float) = IntOffset(x.roundToInt(), y.roundToInt())
         val half = with(density) { 7.dp.toPx() }
@@ -240,54 +241,58 @@ fun ExplainOverlay(
         ridgeMark?.let { Text("2", Modifier.offset { at(it.x - half * 0.6f, it.y - half * 1.2f) }, style = markStyle) }
         if (sealed) Text("3", Modifier.offset { at(sealMark.x - half * 0.6f, sealMark.y - half * 1.2f) }, style = markStyle)
         ridge?.let { pts ->
-            Text("7 days ago", Modifier.offset { at(pts.first().x + 8f, pts.first().y + 14f) }, style = labelStyle)
-            Text("now", Modifier.offset { at(pts.last().x - with(density) { 40.dp.toPx() }, pts.last().y + 14f) }, style = labelStyle)
+            Text("7 days ago", Modifier.offset { at(pts.first().x + 8f, pts.first().y + 14f) }, style = labelStyle.copy(color = if (night) Paper else Ink))
+            Text("now", Modifier.offset { at(pts.last().x - with(density) { 40.dp.toPx() }, pts.last().y + 14f) }, style = labelStyle.copy(color = if (night) Paper else Ink))
         }
 
         // A compact glass panel, never taller than 44% of the screen, so the sun, the dotted week and the seal it
-        // explains stay in view above it. It scrolls if large fonts need more room.
+        // explains stay in view above it. If large fonts need more room the words scroll; the way out always shows.
         val panel = rememberLayerBackdrop()
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
                 .heightIn(max = maxHeight * 0.44f)
                 .glassPanel(backdrop, dark = true, radius = 28.dp, tint = 0.74f, exported = panel)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(
-                coin?.let(MarketWeather::why) ?: "A sample world. Follow a token and its market sets the weather.",
-                style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
-            )
-            // What each number on the painting is, in one line: the sentence above already says what they mean.
-            Text(
-                listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),
-                Modifier.padding(top = 8.dp),
-                style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
-            )
-            if (night) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Night, because your phone is in dark mode (or Settings says so). The market reads the same: a bright moon when it's up, a clouded one when it's down.",
-                    Modifier.padding(top = 4.dp),
+                    coin?.let { MarketWeather.why(it, night) } ?: "A sample world. Follow a token and its market sets the weather.",
+                    style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
+                )
+                // What each number on the painting is, in one line: the sentence above already says what they mean.
+                Text(
+                    listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),
+                    Modifier.padding(top = 8.dp),
+                    style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
+                )
+                if (night) Text(
+                    if (state.theme == Theme.Night) "It's night because you chose it in Settings." else "It's night because your phone is in dark mode.",
+                    Modifier.padding(top = 2.dp),
                     style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
                 )
-            }
-            if (coin != null) {
-                Text("What if ${coin.symbol}…", Modifier.padding(top = 12.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Paper))
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WhatIf.forEach { (change, label) ->
-                        val active = state.preview == change
-                        GlassChip(if (active) "• $label" else label, panel, { onPreview(if (active) null else change) }, Modifier.weight(1f), dark = true)
+                if (coin != null) {
+                    Text("What if ${coin.symbol}…", Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Paper))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WhatIf.forEach { (change, label) ->
+                            val active = state.preview == change
+                            GlassChip(label, panel, { onPreview(if (active) null else change) }, Modifier.weight(1f), dark = true, selected = active)
+                        }
                     }
-                }
-                state.preview?.let { change ->
-                    val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
+                    // Always two lines, with or without a preview: the panel keeps its size, so the buttons never move
+                    // under the finger between one day and the next.
+                    val note = state.preview?.let { change ->
+                        val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
+                        "If ${coin.symbol} $what, it would be at ${MarketWeather.price(MarketWeather.priceIf(coin, change))}.\nA preview, not the real market."
+                    } ?: "Tap one to see this same world on another day."
                     Text(
-                        "A preview: if ${coin.symbol} $what instead, it would be about ${MarketWeather.price(MarketWeather.priceIf(coin, change))}. The real weather comes from CoinGecko.",
+                        note,
                         Modifier.fillMaxWidth().padding(top = 6.dp),
+                        minLines = 2,
                         style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
                 GlassChip(if (state.preview == null) "Got it" else "Back to today", panel, onClose, dark = true)
             }
         }
@@ -302,7 +307,7 @@ private val labelStyle = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, colo
  * Where the far ridge is drawn, as pixels: the same mapping as the shader's horizonRidge for each land, so the dotted
  * line sits on the painted mountains.
  */
-fun ridgePoints(dna: WorldDna, week: FloatArray, width: Float, height: Float): List<Offset> {
+fun ridgePoints(dna: WorldDna, week: List<Float>, width: Float, height: Float): List<Offset> {
     val r = dna.ridges[0]
     return week.indices.map { i ->
         var y = r.base + r.amplitude * 1.25f * ((week[i] - 0.5f) * 2f)

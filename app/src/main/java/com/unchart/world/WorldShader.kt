@@ -166,13 +166,15 @@ float3 world(float2 fragCoord) {
     float3 skyTop = float3(uSkyTop.rgb);
     float3 skyHor = float3(uSkyHorizon.rgb);
     float3 paper = float3(uPaper.rgb);
-    float3 mistCol = mix(skyHor, paper, 0.45);
+    bool night = uNight > 0.5;
+    // By day the mist is thin paint over white paper. At night there is no white paper: it is moonlight, a dim blue
+    // of the sky's own color, so the far mountains stay darker than the sky behind them.
+    float3 mistCol = night ? mix(skyHor, float3(0.46, 0.53, 0.68), 0.25) * 0.94 : mix(skyHor, paper, 0.45);
     float3 sunCol = float3(uSun.rgb);
 
     // The land is a trait the signature picked: 0 valley, 1 coast, 2 dunes.
     bool coast = uLand == 1.0;
     bool dunes = uLand == 2.0;
-    bool night = uNight > 0.5;
     float pick = fract(uNoise.x * 0.713 + uNoise.y * 0.291);
     float3 col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
     // A wet-on-wet glow behind the land, warmer and wider the brighter the day.
@@ -196,11 +198,16 @@ float3 world(float2 fragCoord) {
     col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight);
     float dd = d + w.x * 0.009 + (vnoise(q * 26.0 + uNoise) - 0.5) * 0.008;
     float disk = 1.0 - smoothstep(uSunR - 0.004, uSunR + 0.001, dd);
-    float pool = smoothstep(uSunR * 0.5, uSunR, dd);
-    float3 diskCol = sunCol * mix(1.08, 0.80, pool) * (0.9 + 0.16 * vnoise(q * 150.0)) * (0.94 + 0.1 * fbm2(q * 18.0));
-    // On a strong day the sun burns orange: the clearest sign that the token is up.
-    if (!night) diskCol = mix(diskCol, float3(1.0, 0.54, 0.31), smoothstep(0.84, 0.99, uLight) * 0.78);
-    col = mix(col, diskCol, disk);
+    if (disk > 0.0) {
+        float pool = smoothstep(uSunR * 0.5, uSunR, dd);
+        // The pigment's grain, turned and bent so it never lines up with the screen: aligned noise reads as pixels.
+        float2 t = float2(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) + w * 0.06;
+        float grains = 0.6 * vnoise(t * 120.0) + 0.4 * vnoise(t.yx * 230.0 + 7.0);
+        float3 diskCol = sunCol * mix(1.08, 0.80, pool) * (0.92 + 0.14 * grains) * (0.9 + 0.2 * fbm4(t * 22.0));
+        // On a strong day the sun burns orange: the clearest sign that the token is up.
+        if (!night) diskCol = mix(diskCol, float3(1.0, 0.54, 0.31), smoothstep(0.84, 0.99, uLight) * 0.78);
+        col = mix(col, diskCol, disk);
+    }
     // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
     float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
     float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
@@ -212,7 +219,7 @@ float3 world(float2 fragCoord) {
     float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
     float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
     float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
-    col = mix(col, mix(paper, skyTop, 0.25), cloud * 0.85);
+    col = mix(col, night ? mix(skyHor, float3(0.62, 0.67, 0.80), 0.22) : mix(paper, skyTop, 0.25), cloud * (night ? 0.6 : 0.85));
     col *= 1.0 - 0.06 * cloudEdge * cloudMask;
 
     // The far ridge is the week of the token you follow (when there is one).
@@ -343,7 +350,8 @@ float3 world(float2 fragCoord) {
 
     col *= mix(0.84, 1.04, uLight);
     float luma = dot(col, float3(0.299, 0.587, 0.114));
-    col = mix(float3(luma), col, uSat);
+    // A drained day is grey; a drained night is still blue.
+    col = mix(night ? luma * float3(0.86, 0.96, 1.22) : float3(luma), col, uSat);
     col = mix(col, col * float3(0.94, 0.97, 1.03), uMist * 0.6);
 
     float g = vnoise(fc * 0.45) * 0.6 + vnoise(fc * 1.3) * 0.4;
@@ -390,39 +398,36 @@ const val PAINT_SCALE = 0.5f
 /** Keeps one RuntimeShader and feeds it a world, a weather, the week's horizon and the clock. */
 class WorldPainter {
     val shader = RuntimeShader(WORLD_SHADER)
-    private val horizonBitmap = android.graphics.Bitmap.createBitmap(56, 1, android.graphics.Bitmap.Config.ARGB_8888)
     private var horizonShown: FloatArray? = null
-
-    private val sealBitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
     private var sealShown: WorldDna? = null
 
     init {
-        horizonBitmap.eraseColor(android.graphics.Color.rgb(128, 128, 128))
-        shader.setInputShader("uHorizon", horizonShader())
-        sealBitmap.eraseColor(android.graphics.Color.BLACK)
-        shader.setInputShader("uSeal", sealShader())
+        shader.setInputShader("uHorizon", pixels(IntArray(1) { android.graphics.Color.rgb(128, 128, 128) }, 1, smooth = true))
+        shader.setInputShader("uSeal", pixels(IntArray(1) { android.graphics.Color.BLACK }, 1, smooth = false))
     }
 
-    private fun sealShader() = android.graphics.BitmapShader(sealBitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
-        .apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_NEAREST }
+    /** A tiny image the shader reads numbers from. Always a new one: a painting drawn before keeps its own. */
+    private fun pixels(colors: IntArray, width: Int, smooth: Boolean): android.graphics.Shader {
+        val bitmap = android.graphics.Bitmap.createBitmap(colors, width, colors.size / width, android.graphics.Bitmap.Config.ARGB_8888)
+        return android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+            filterMode = if (smooth) android.graphics.BitmapShader.FILTER_MODE_LINEAR else android.graphics.BitmapShader.FILTER_MODE_NEAREST
+        }
+    }
 
     private fun setSeal(dna: WorldDna, sealed: Boolean) {
         if (!sealed || dna == sealShown) return
         val bits = dna.seal
-        sealBitmap.setPixels(IntArray(64) { if (bits[it]) android.graphics.Color.WHITE else android.graphics.Color.BLACK }, 0, 8, 0, 0, 8, 8)
+        shader.setInputShader("uSeal", pixels(IntArray(64) { if (bits[it]) android.graphics.Color.WHITE else android.graphics.Color.BLACK }, 8, smooth = false))
         sealShown = dna
-        shader.setInputShader("uSeal", sealShader())
     }
-
-    private fun horizonShader() = android.graphics.BitmapShader(horizonBitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
-        .apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR }
 
     private fun setHorizon(horizon: FloatArray?) {
         if (horizon == null || horizon.size != 56 || horizon.contentEquals(horizonShown)) return
-        val pixels = IntArray(56) { i -> val v = (horizon[i].coerceIn(0f, 1f) * 255).toInt(); android.graphics.Color.rgb(v, v, v) }
-        horizonBitmap.setPixels(pixels, 0, 56, 0, 0, 56, 1)
+        shader.setInputShader("uHorizon", pixels(IntArray(56) { i ->
+            val v = (horizon[i].coerceIn(0f, 1f) * 255).toInt()
+            android.graphics.Color.rgb(v, v, v)
+        }, 56, smooth = true))
         horizonShown = horizon.copyOf()
-        shader.setInputShader("uHorizon", horizonShader())
     }
 
     /**
