@@ -102,7 +102,9 @@
       : coin ? coin.symbol + " " + pct(coin.change24h) + " · 24h" : "Sample · market offline";
     change = change === null ? 0 : change;
     wordSun.style.background = m.sun;
-    window.dispatchEvent(new CustomEvent("unchart:weather", { detail: m.sun }));
+    // The page's field of squares takes this weather too, in a wave that starts at the phone.
+    var box = canvas.getBoundingClientRect();
+    window.dispatchEvent(new CustomEvent("unchart:weather", { detail: { accent: m.sun, mood: mood, x: box.left + box.width / 2, y: box.top + box.height * 0.3 } }));
     var warm = Math.max(-1, Math.min(1, Math.sign(change) * Math.sqrt(Math.abs(change) / 4)));
 
     load(mood).then(function (img) {
