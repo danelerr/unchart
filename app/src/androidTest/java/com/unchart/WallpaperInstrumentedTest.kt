@@ -57,6 +57,15 @@ class WallpaperInstrumentedTest {
             }
             assertEquals(3, samples.size)
         }
-        if (export) File(context.cacheDir, "suns.json").writeText(suns.joinToString(",", "{", "}"))
+        if (export) {
+            File(context.cacheDir, "suns.json").writeText(suns.joinToString(",", "{", "}"))
+            // What each signature decided, in the words the app uses, for the site's captions.
+            val traits = (0 until 8).joinToString(",", "{", "}") { world ->
+                "\"$world\":{" + com.unchart.ui.traits(WorldDna.demo(world)).joinToString(",") { (k, v) ->
+                    "\"$k\":\"${v.replace("\"", "'")}\""
+                } + "}"
+            }
+            File(context.cacheDir, "traits.json").writeText(traits)
+        }
     }
 }

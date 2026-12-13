@@ -149,8 +149,9 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
     }
     val peaks = dna.sharpness.take(2).average()
     val mountains = when {
-        peaks > 0.75 -> "Jagged peaks"
-        peaks > 0.45 -> "Ridges and peaks"
+        dna.land == Land.Dunes -> "Long, soft dunes"
+        peaks > 0.72 -> "Jagged peaks"
+        peaks > 0.55 -> "Ridges and peaks"
         else -> "Rolling hills"
     } + ", ${dna.layerCount} layers"
     val sun = when {

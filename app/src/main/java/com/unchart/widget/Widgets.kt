@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.glance.background
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -83,18 +84,16 @@ private data class WidgetWorld(
     }
 }
 
-@Composable
-private fun worldImage(context: Context, world: WidgetWorld, size: DpSize, sealed: Boolean = false): ImageProvider {
-    val density = context.resources.displayMetrics.density
-    // Keep the bitmap under the RemoteViews memory budget: watercolor stays soft at this size.
-    val scale = min(1f, 720f / (maxOf(size.width.value, size.height.value) * density))
-    val w = (size.width.value * density * scale).roundToInt().coerceAtLeast(64)
-    val h = (size.height.value * density * scale).roundToInt().coerceAtLeast(64)
-    val bitmap = remember(world, w, h, sealed) {
-        WorldSnapshot.render(world.dna, world.weather, w, h, genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = sealed)
-    }
-    return ImageProvider(bitmap)
-}
+/**
+ * The painting a widget shows, already painted off the main thread by [Widgets.paint]. Glance composes widgets on the
+ * main thread, so painting there (a GPU render plus a copy back) froze the app every time the market refreshed.
+ */
+private fun worldImage(world: WidgetWorld, kind: String): ImageProvider? = Widgets.image(imageKey(world, kind))?.let(::ImageProvider)
+
+/** What a widget's painting shows: the same key means the same painting. */
+private fun imageKey(world: WidgetWorld, kind: String) = listOf(
+    kind, world.dna.seedHex, world.weather, world.coin?.horizon?.contentHashCode(), world.signed, world.seeker?.isGenesis,
+).joinToString("|")
 
 // Glance reuses a running composition for subsequent updateAll calls. Read its revision inside
 // provideContent so a second choice made while the launcher is still composing is visible too.
@@ -109,6 +108,7 @@ class WindowWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.paint(context)
         provideContent {
             val world = currentWorld(context)
             val size = LocalSize.current
@@ -116,12 +116,14 @@ class WindowWidget : GlanceAppWidget() {
             Box(
                 GlanceModifier.fillMaxSize().cornerRadius(24.dp).clickable(actionStartActivity<MainActivity>()),
             ) {
-                Image(
-                    provider = worldImage(context, world, size, sealed = world.signed),
-                    contentDescription = "Your Unchart world, ${world.mood.label}",
-                    contentScale = ContentScale.Crop,
-                    modifier = GlanceModifier.fillMaxSize(),
-                )
+                worldImage(world, "window")?.let { image ->
+                    Image(
+                        provider = image,
+                        contentDescription = "Your Unchart world, ${world.mood.label}",
+                        contentScale = ContentScale.Crop,
+                        modifier = GlanceModifier.fillMaxSize(),
+                    )
+                }
                 val compact = size.height < 108.dp || size.width < 165.dp
                 Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
                     Column(
@@ -150,6 +152,7 @@ class SealWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.paint(context)
         provideContent {
             val world = currentWorld(context)
             val size = LocalSize.current
@@ -159,12 +162,14 @@ class SealWidget : GlanceAppWidget() {
                     GlanceModifier.size(side).cornerRadius(side / 2).clickable(actionStartActivity<MainActivity>()),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Image(
-                        provider = worldImage(context, world, DpSize(side, side)),
-                        contentDescription = "Your Unchart world, ${world.mood.label}",
-                        contentScale = ContentScale.Crop,
-                        modifier = GlanceModifier.fillMaxSize(),
-                    )
+                    worldImage(world, "seal")?.let { image ->
+                        Image(
+                            provider = image,
+                            contentDescription = "Your Unchart world, ${world.mood.label}",
+                            contentScale = ContentScale.Crop,
+                            modifier = GlanceModifier.fillMaxSize(),
+                        )
+                    }
                     world.coin?.let { coin ->
                         Column(
                             GlanceModifier.fillMaxSize().background(Color(0x80201B2A)),
@@ -209,6 +214,32 @@ class SealWidgetReceiver : MarketReceiver() {
 object Widgets {
     val revision = MutableStateFlow(0L)
 
+    // Paintings for the widgets, by what they show. Painted once per change, off the main thread.
+    private val images = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
+    private val painting = kotlinx.coroutines.sync.Mutex()
+
+    internal fun image(key: String): android.graphics.Bitmap? = images[key]
+
+
+    /**
+     * Paints the Window (wide, with the seal) and the Seal (square) for the current world, if not painted yet. Fixed
+     * sizes under the RemoteViews budget; Glance crops them to each widget's shape.
+     */
+    internal suspend fun paint(context: Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        painting.withLock {
+            val world = WidgetWorld.load(context)
+            for ((kind, w, h) in listOf(Triple("window", 720, 432), Triple("seal", 360, 360))) {
+                val k = imageKey(world, kind)
+                if (images.containsKey(k)) continue
+                if (images.size >= 6) images.clear()
+                images[k] = WorldSnapshot.render(
+                    world.dna, world.weather, w, h,
+                    genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = kind == "window" && world.signed,
+                )
+            }
+        }
+    }
+
     fun installed(context: Context): Boolean {
         val manager = AppWidgetManager.getInstance(context)
         return listOf(WindowWidgetReceiver::class.java, SealWidgetReceiver::class.java).any {
@@ -218,6 +249,7 @@ object Widgets {
 
     suspend fun refresh(context: Context) {
         if (!installed(context)) return
+        paint(context)
         revision.update { it + 1 }
         for (widget in listOf(WindowWidget(), SealWidget())) {
             try {
