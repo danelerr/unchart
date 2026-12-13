@@ -1,7 +1,8 @@
 // Unchart's field: the whole page sits on a grid of small squares, the brand's "data" before it becomes pigment.
-// The squares breathe in slow waves (each one a different size), and the cursor moves through them like a hand
-// through water: they part, grow and take the color of today's weather, then spring back home. A click sends a
-// ripple. It pauses when the tab is hidden and stays still for people who ask for reduced motion.
+// Each square carries a pigment from the app's palettes, laid in soft regions like washes of watercolor. The squares
+// breathe in slow waves (each one a different size), and the cursor moves through them like a hand through water:
+// they part, grow and show their pigment, tinted by today's weather, then spring back home. A click sends a ripple.
+// It pauses when the tab is hidden and stays still for people who ask for reduced motion.
 (function () {
   "use strict";
 
@@ -12,8 +13,10 @@
   var ctx = canvas.getContext("2d");
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  var INK = [22, 20, 26];
+  // Mid tones of the app's palettes: Sea glass, Terracotta, Indigo dusk, Saffron, Jungle, Rose dawn, Deep ocean, Lilac haze.
+  var PIGMENTS = [[111, 176, 163], [200, 113, 75], [110, 112, 174], [217, 145, 58], [115, 157, 110], [196, 128, 149], [84, 143, 155], [168, 143, 198]];
   var accent = [240, 138, 75];
+  var pigment, byPigment;
   var dpr = 1, W = 0, H = 0, GAP = 22, R = 170;
   var n = 0, hx, hy, x, y, vx, vy, boost;
   var pointer = { x: -9999, y: -9999, active: false };
@@ -39,11 +42,19 @@
     x = new Float32Array(n); y = new Float32Array(n);
     vx = new Float32Array(n); vy = new Float32Array(n);
     boost = new Float32Array(n);
+    pigment = new Uint8Array(n);
+    byPigment = PIGMENTS.map(function () { return []; });
     var i = 0;
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++, i++) {
         hx[i] = x[i] = c * GAP + (r % 2) * GAP * 0.5;
         hy[i] = y[i] = r * GAP;
+        // Soft regions of one pigment, with a dithered edge where two washes meet.
+        var wash = 0.5 + 0.27 * Math.sin(hx[i] * 0.0033 + 1.3) + 0.23 * Math.cos(hy[i] * 0.0041 + hx[i] * 0.0012);
+        var grain = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+        var p = Math.floor(Math.min(0.999, Math.max(0, wash + (grain - 0.5) * 0.14)) * PIGMENTS.length);
+        pigment[i] = p;
+        byPigment[p].push(i);
       }
     }
   }
@@ -86,22 +97,29 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     var slow = t * 0.00055;
-    // Pass 1: the calm field, one color, sizes in slow waves so every square is a little different.
-    ctx.fillStyle = "rgba(22, 20, 26, 0.15)";
-    for (var i = 0; i < n; i++) {
-      if (boost[i] > 0.04) continue;
-      var wave = 0.55 + 0.45 * Math.sin(hx[i] * 0.012 + slow) * Math.cos(hy[i] * 0.0105 - slow * 0.8);
-      var s = 0.8 + 4.2 * wave * wave;
-      ctx.fillRect(x[i] - s / 2, y[i] - s / 2, s, s);
+    // Pass 1: the calm field, one pigment at a time (one fill color per pass), sizes in slow waves so every square
+    // is a little different.
+    for (var p = 0; p < PIGMENTS.length; p++) {
+      var c = PIGMENTS[p], list = byPigment[p];
+      ctx.fillStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.46)";
+      for (var j = 0; j < list.length; j++) {
+        var i = list[j];
+        if (boost[i] > 0.04) continue;
+        var wave = 0.55 + 0.45 * Math.sin(hx[i] * 0.012 + slow) * Math.cos(hy[i] * 0.0105 - slow * 0.8);
+        var s = 1.0 + 4.6 * wave * wave;
+        ctx.fillRect(x[i] - s / 2, y[i] - s / 2, s, s);
+      }
     }
-    // Pass 2: the squares the cursor or a ripple touches, bigger and in today's weather color.
+    // Pass 2: the squares the cursor or a ripple touches: bigger, in their own pigment at full strength, tinted by
+    // today's weather.
     for (var k = 0; k < n; k++) {
       var bk = boost[k];
       if (bk <= 0.04) continue;
       var w2 = 0.55 + 0.45 * Math.sin(hx[k] * 0.012 + slow) * Math.cos(hy[k] * 0.0105 - slow * 0.8);
       var size = (1.4 + 4.2 * w2 * w2) * (1 + 2.6 * bk);
-      var r = Math.round(INK[0] + (accent[0] - INK[0]) * bk), g = Math.round(INK[1] + (accent[1] - INK[1]) * bk), bl = Math.round(INK[2] + (accent[2] - INK[2]) * bk);
-      ctx.fillStyle = "rgba(" + r + "," + g + "," + bl + "," + (0.15 + 0.75 * bk).toFixed(3) + ")";
+      var pc = PIGMENTS[pigment[k]], tint = 0.3 * bk;
+      var r = Math.round(pc[0] + (accent[0] - pc[0]) * tint), g = Math.round(pc[1] + (accent[1] - pc[1]) * tint), bl = Math.round(pc[2] + (accent[2] - pc[2]) * tint);
+      ctx.fillStyle = "rgba(" + r + "," + g + "," + bl + "," + (0.46 + 0.54 * bk).toFixed(3) + ")";
       ctx.fillRect(x[k] - size / 2, y[k] - size / 2, size, size);
     }
   }
