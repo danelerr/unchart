@@ -21,13 +21,15 @@ const SIGN_MESSAGE = Buffer.from(
 const connection = new Connection("https://api.devnet.solana.com", "confirmed");
 
 const pda = (seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, PROGRAM)[0];
-function freezeIx(owner: PublicKey, index: number) {
+// Version 2 is what the app sends (the price as an f64); version 1 (micro-dollars) is what Unchart 1.2 sends.
+function freezeIx(owner: PublicKey, index: number, version: 1 | 2 = 2) {
   const i = Buffer.alloc(4);
   i.writeUInt32LE(index);
   const coin = Buffer.from("solana");
   const data = Buffer.alloc(15 + coin.length);
-  data.writeUInt8(0, 0);
-  data.writeBigUInt64LE(57_390_000n, 1);
+  data.writeUInt8(version === 2 ? 1 : 0, 0);
+  if (version === 2) data.writeDoubleLE(0.0000004127, 1);
+  else data.writeBigUInt64LE(57_390_000n, 1);
   data.writeInt32LE(-407, 9);
   data.writeUInt8(0, 13);
   data.writeUInt8(coin.length, 14);
@@ -62,13 +64,16 @@ const owner = Keypair.generate();
 const proof = () => Ed25519Program.createInstructionWithPrivateKey({ privateKey: owner.secretKey, message: SIGN_MESSAGE });
 
 const ok = await submit(new Transaction().add(proof(), freezeIx(owner.publicKey, 0)), owner);
-console.log(`${ok.body.confirmed ? "ok  " : "FAIL"}  sponsored freeze from a wallet with 0 SOL: ${ok.status} ${ok.body.signature ?? ok.body.error}`);
+console.log(`${ok.body.confirmed ? "ok  " : "FAIL"}  sponsored v2 freeze from a wallet with 0 SOL: ${ok.status} ${ok.body.signature ?? ok.body.error}`);
+
+const older = await submit(new Transaction().add(proof(), freezeIx(owner.publicKey, 1, 1)), owner);
+console.log(`${older.body.confirmed ? "ok  " : "FAIL"}  sponsored v1 freeze, as Unchart 1.2 sends it: ${older.status} ${older.body.signature ?? older.body.error}`);
 
 const drain = await submit(
-  new Transaction().add(proof(), freezeIx(owner.publicKey, 1), SystemProgram.transfer({ fromPubkey: SPONSOR, toPubkey: owner.publicKey, lamports: 100_000_000 })),
+  new Transaction().add(proof(), freezeIx(owner.publicKey, 2), SystemProgram.transfer({ fromPubkey: SPONSOR, toPubkey: owner.publicKey, lamports: 100_000_000 })),
   owner,
 );
 console.log(`${drain.status === 400 ? "ok  " : "FAIL"}  extra transfer out of the sponsor: refused (${drain.body.error})`);
 
-const noProof = await submit(new Transaction().add(freezeIx(owner.publicKey, 1)), owner);
+const noProof = await submit(new Transaction().add(freezeIx(owner.publicKey, 2)), owner);
 console.log(`${noProof.status === 400 ? "ok  " : "FAIL"}  freeze without the signature proof: refused (${noProof.body.error})`);

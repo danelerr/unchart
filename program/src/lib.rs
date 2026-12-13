@@ -12,6 +12,10 @@
 //! The payer is a separate signer, so Unchart can sponsor fees and rent and nobody needs SOL to freeze a
 //! moment. The owner can also pay for themselves by passing their own key as the payer.
 //!
+//! Two versions of `freeze`, both kept: the first stores the price in micro-dollars and coin ids up to 32 bytes;
+//! the second ([`IX_FREEZE_V2`]) stores the price as the IEEE 754 double CoinGecko returned (so a long-tail token
+//! at $0.00000012 keeps every digit) and coin ids up to 64 bytes. Its moments carry their own tag and size.
+//!
 //! Ed25519 program: https://docs.anza.xyz/runtime/programs#ed25519-program
 
 use solana_program::{
@@ -45,11 +49,16 @@ pub const WORLD_SEED: &[u8] = b"world";
 pub const MOMENT_SEED: &[u8] = b"moment";
 const WORLD_TAG: &[u8; 8] = b"unchworl";
 const MOMENT_TAG: &[u8; 8] = b"unchmomt";
+const MOMENT_V2_TAG: &[u8; 8] = b"unchmom2";
 pub const WORLD_LEN: usize = 8 + 32 + 32 + 4 + 1; // tag, owner, seed, moments, bump
 pub const MOMENT_LEN: usize = 8 + 32 + 32 + 4 + 8 + 8 + 4 + 1 + 1 + MAX_COIN; // tag, owner, seed, index, ts, price, change, mood, coin
 pub const MAX_COIN: usize = 32;
+/// Version 2 moment: same fields, the price as an f64 and coin ids up to 64 bytes.
+pub const MOMENT_V2_LEN: usize = 8 + 32 + 32 + 4 + 8 + 8 + 4 + 1 + 1 + MAX_COIN_V2;
+pub const MAX_COIN_V2: usize = 64;
 
 const IX_FREEZE: u8 = 0;
+pub const IX_FREEZE_V2: u8 = 1;
 
 #[derive(Debug)]
 #[repr(u32)]
@@ -69,31 +78,42 @@ impl From<UnchartError> for ProgramError {
 
 pub fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     match data.split_first() {
-        Some((&IX_FREEZE, rest)) => freeze(program_id, accounts, rest),
+        Some((&IX_FREEZE, rest)) => freeze(program_id, accounts, rest, false),
+        Some((&IX_FREEZE_V2, rest)) => freeze(program_id, accounts, rest, true),
         _ => Err(UnchartError::BadData.into()),
     }
 }
 
-/// Market reading frozen with the moment. Data: price_micro u64, change_bps i32, mood u8, coin_len u8, coin.
+/// Market reading frozen with the moment. Data: price (8 bytes), change_bps i32, mood u8, coin_len u8, coin.
+/// The price is a u64 in micro-dollars in version 1, and the f64 CoinGecko returned in version 2.
 struct Reading<'a> {
-    price_micro: u64,
+    price: [u8; 8],
     change_bps: i32,
     mood: u8,
     coin: &'a [u8],
 }
 
-fn parse_reading(data: &[u8]) -> Result<Reading<'_>, ProgramError> {
+fn parse_reading(data: &[u8], v2: bool) -> Result<Reading<'_>, ProgramError> {
     if data.len() < 14 {
         return Err(UnchartError::BadData.into());
     }
-    let price_micro = u64::from_le_bytes(data[0..8].try_into().unwrap());
+    let price: [u8; 8] = data[0..8].try_into().unwrap();
     let change_bps = i32::from_le_bytes(data[8..12].try_into().unwrap());
     let mood = data[12];
     let coin_len = data[13] as usize;
-    if mood > 2 || coin_len == 0 || coin_len > MAX_COIN || data.len() != 14 + coin_len {
+    let max_coin = if v2 { MAX_COIN_V2 } else { MAX_COIN };
+    if mood > 2 || coin_len == 0 || coin_len > max_coin || data.len() != 14 + coin_len {
         return Err(UnchartError::BadData.into());
     }
-    Ok(Reading { price_micro, change_bps, mood, coin: &data[14..] })
+    if v2 {
+        // A price is a finite, non-negative f64: sign bit clear and exponent not all ones (no NaN or infinity).
+        // Checked on the bits, so the program needs no floating-point code.
+        let bits = u64::from_le_bytes(price);
+        if bits >> 63 != 0 || (bits >> 52) & 0x7ff == 0x7ff {
+            return Err(UnchartError::BadData.into());
+        }
+    }
+    Ok(Reading { price, change_bps, mood, coin: &data[14..] })
 }
 
 /// Reads the Ed25519 verify instruction right before this one and returns the verified signature.
@@ -129,7 +149,7 @@ fn verified_signature(instructions: &AccountInfo, owner: &Pubkey) -> Result<[u8;
 }
 
 /// Accounts: owner (signer), payer (signer, writable), world PDA, moment PDA, instructions sysvar, system program.
-fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], v2: bool) -> ProgramResult {
     let it = &mut accounts.iter();
     let owner = next_account_info(it)?;
     let payer = next_account_info(it)?;
@@ -143,7 +163,7 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     if *system.key != system_program::ID {
         return Err(UnchartError::WrongAccount.into());
     }
-    let reading = parse_reading(data)?;
+    let reading = parse_reading(data, v2)?;
 
     let signature = verified_signature(instructions, owner.key)?;
     let seed = hashv(&[&signature]).to_bytes();
@@ -189,20 +209,21 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     if *moment.key != moment_key {
         return Err(UnchartError::WrongAccount.into());
     }
+    let moment_len = if v2 { MOMENT_V2_LEN } else { MOMENT_LEN };
     invoke_signed(
-        &system_instruction::create_account(payer.key, moment.key, rent.minimum_balance(MOMENT_LEN), MOMENT_LEN as u64, program_id),
+        &system_instruction::create_account(payer.key, moment.key, rent.minimum_balance(moment_len), moment_len as u64, program_id),
         &[payer.clone(), moment.clone(), system.clone()],
         &[&[MOMENT_SEED, owner.key.as_ref(), &index_bytes, &[moment_bump]]],
     )?;
     let now = Clock::get()?.unix_timestamp;
     {
         let mut m = moment.try_borrow_mut_data()?;
-        m[0..8].copy_from_slice(MOMENT_TAG);
+        m[0..8].copy_from_slice(if v2 { MOMENT_V2_TAG } else { MOMENT_TAG });
         m[8..40].copy_from_slice(owner.key.as_ref());
         m[40..72].copy_from_slice(&seed);
         m[72..76].copy_from_slice(&index_bytes);
         m[76..84].copy_from_slice(&now.to_le_bytes());
-        m[84..92].copy_from_slice(&reading.price_micro.to_le_bytes());
+        m[84..92].copy_from_slice(&reading.price);
         m[92..96].copy_from_slice(&reading.change_bps.to_le_bytes());
         m[96] = reading.mood;
         m[97] = reading.coin.len() as u8;
@@ -212,12 +233,13 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
         let mut w = world.try_borrow_mut_data()?;
         w[72..76].copy_from_slice(&(index + 1).to_le_bytes());
     }
+    // The price's 8 bytes as an integer: micro-dollars in version 1, the f64's bits in version 2 (the tag says which).
     msg!(
-        "unchart moment {} seed {} coin {} price_micro {} change_bps {} mood {}",
+        "unchart moment {} seed {} coin {} price {} change_bps {} mood {}",
         index,
         hex(&seed[..8]),
         core::str::from_utf8(reading.coin).unwrap_or("?"),
-        reading.price_micro,
+        u64::from_le_bytes(reading.price),
         reading.change_bps,
         reading.mood
     );

@@ -79,7 +79,8 @@ function check(parsed: Parsed, sponsor: Uint8Array) {
 		if (!program) throw new Error("bad program index");
 		if (equal(program, ED25519_PROGRAM) && ix.accounts.length === 0) proofs++;
 		else if (equal(program, COMPUTE_BUDGET) && ix.accounts.length === 0) continue;
-		else if (equal(program, UNCHART_PROGRAM) && ix.data[0] === 0 && ix.accounts.length === 6 && ix.accounts[1] === 0 && !ix.accounts.slice(2).includes(0) && ix.accounts[0] !== 0) freezes++;
+		// Unchart's freeze, version 1 (price in micro-dollars) or 2 (price as f64, ids up to 64 bytes).
+		else if (equal(program, UNCHART_PROGRAM) && (ix.data[0] === 0 || ix.data[0] === 1) && ix.accounts.length === 6 && ix.accounts[1] === 0 && !ix.accounts.slice(2).includes(0) && ix.accounts[0] !== 0) freezes++;
 		else throw new Error("instruction not allowed");
 	}
 	if (proofs !== 1 || freezes !== 1) throw new Error("expected one signature proof and one freeze");

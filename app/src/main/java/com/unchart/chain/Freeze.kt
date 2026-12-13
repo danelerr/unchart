@@ -20,7 +20,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 /** What the user sees after freezing a moment. */
 data class Frozen(val signature: String, val index: Int, val line: String, val mood: Mood) {
@@ -94,11 +93,16 @@ object FreezeClient {
         }
     }
 
+    /**
+     * The program's version 2 freeze: the price as the f64 CoinGecko returned (a long-tail token at $0.00000012 keeps
+     * every digit; micro-dollars rounded it to zero) and CoinGecko ids up to 64 bytes.
+     */
     private fun freezeData(coin: Coin, mood: Mood): ByteArray {
-        val id = coin.id.encodeToByteArray().take(32).toByteArray()
+        val id = coin.id.encodeToByteArray()
+        require(id.size in 1..64) { "coin id too long for the program" }
         return le(15 + id.size) {
-            put(0.toByte())
-            putLong((coin.price * 1_000_000).roundToLong())
+            put(1.toByte())
+            putDouble(coin.price)
             putInt((coin.change24h * 100).roundToInt())
             put(mood.ordinal.toByte())
             put(id.size.toByte())

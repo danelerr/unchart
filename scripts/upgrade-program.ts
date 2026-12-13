@@ -28,66 +28,113 @@ const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); retu
 const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
 const fee = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 });
 
-const buffer = Keypair.generate();
-const bufferSize = 37 + so.length;
-await sendAndConfirmTransaction(
-  connection,
-  new Transaction().add(
-    fee,
-    SystemProgram.createAccount({
-      fromPubkey: payer.publicKey,
-      newAccountPubkey: buffer.publicKey,
-      lamports: await connection.getMinimumBalanceForRentExemption(bufferSize),
-      space: bufferSize,
-      programId: LOADER,
-    }),
-    new TransactionInstruction({ // InitializeBuffer, authority = payer
-      programId: LOADER,
-      keys: [
-        { pubkey: buffer.publicKey, isSigner: false, isWritable: true },
-        { pubkey: payer.publicKey, isSigner: false, isWritable: false },
-      ],
-      data: u32(0),
-    }),
-  ),
-  [payer, buffer],
-);
-console.log("buffer", buffer.publicKey.toBase58(), so.length, "bytes");
+// Retries an RPC call the public devnet endpoint rate-limited (HTTP 429) or dropped (connection reset, failed
+// fetch), waiting longer each time.
+async function patiently<T>(call: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await call();
+    } catch (e) {
+      const text = `${e} ${(e as { cause?: unknown }).cause ?? ""}`;
+      if (tries >= 8 || !/429|fetch failed|ECONNRESET|ETIMEDOUT|socket hang up/.test(text)) throw e;
+      await new Promise((r) => setTimeout(r, 2000 * (tries + 1)));
+    }
+  }
+}
 
-const CHUNK = 900;
-const offsets: number[] = [];
-for (let o = 0; o < so.length; o += CHUNK) offsets.push(o);
-const write = (offset: number) =>
-  sendAndConfirmTransaction(
+// A larger program needs a larger ProgramData account first: ExtendProgram (loader-v3 instruction 6), the payer
+// covering the extra rent. Devnet rejects the newer ExtendProgramChecked (9) as invalid instruction data.
+// https://github.com/anza-xyz/solana-sdk/blob/master/loader-v3-interface/src/instruction.rs
+const [programDataAddress] = PublicKey.findProgramAddressSync([PROGRAM.toBuffer()], LOADER);
+const capacity = (await patiently(() => connection.getAccountInfo(programDataAddress)))!.data.length - 45;
+if (so.length > capacity) {
+  // The loader extends by at least 10 KiB at a time.
+  const extra = Math.max(10240, Math.ceil((so.length - capacity) / 1024) * 1024);
+  const sig = await patiently(() => sendAndConfirmTransaction(connection, new Transaction().add(fee, new TransactionInstruction({
+    programId: LOADER,
+    keys: [
+      { pubkey: programDataAddress, isSigner: false, isWritable: true },
+      { pubkey: PROGRAM, isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: payer.publicKey, isSigner: true, isWritable: true },
+    ],
+    data: Buffer.concat([u32(6), u32(extra)]),
+  })), [payer]));
+  console.log(`extended the program by ${extra} bytes (${capacity} -> ${capacity + extra})`, sig);
+}
+
+// The buffer: a new one, or UNCHART_BUFFER to resume one a failed run left (its authority is the payer).
+const bufferSize = 37 + so.length;
+let bufferKey: PublicKey;
+if (process.env.UNCHART_BUFFER) {
+  bufferKey = new PublicKey(process.env.UNCHART_BUFFER);
+  const info = (await patiently(() => connection.getAccountInfo(bufferKey, { dataSlice: { offset: 0, length: 0 } })))!;
+  if (info.owner.toBase58() !== LOADER.toBase58()) throw new Error("UNCHART_BUFFER is not a loader buffer");
+} else {
+  const buffer = Keypair.generate();
+  bufferKey = buffer.publicKey;
+  await patiently(async () => sendAndConfirmTransaction(
     connection,
     new Transaction().add(
       fee,
-      new TransactionInstruction({ // Write
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: buffer.publicKey,
+        lamports: await connection.getMinimumBalanceForRentExemption(bufferSize),
+        space: bufferSize,
+        programId: LOADER,
+      }),
+      new TransactionInstruction({ // InitializeBuffer, authority = payer
         programId: LOADER,
         keys: [
           { pubkey: buffer.publicKey, isSigner: false, isWritable: true },
-          { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+          { pubkey: payer.publicKey, isSigner: false, isWritable: false },
         ],
-        data: Buffer.concat([u32(1), u32(offset), u64(Math.min(CHUNK, so.length - offset)), so.subarray(offset, offset + CHUNK)]),
+        data: u32(0),
       }),
     ),
-    [payer],
-  );
-for (let i = 0; i < offsets.length; i += 8) {
-  const batch = offsets.slice(i, i + 8);
-  for (let tries = 0; ; tries++) {
-    const results = await Promise.allSettled(batch.map(write));
-    const failed = batch.filter((_, k) => results[k]!.status === "rejected");
-    if (!failed.length) break;
-    if (tries >= 4) throw new Error(`write failed at ${failed.join(",")}`);
-    batch.splice(0, batch.length, ...failed);
-  }
-  process.stdout.write(`\rwritten ${Math.min(i + 8, offsets.length)}/${offsets.length}`);
+    [payer, buffer],
+  ));
 }
-console.log();
+console.log("buffer", bufferKey.toBase58(), so.length, "bytes");
+
+// Like `solana program deploy`: send the chunks at a steady pace without waiting for each confirmation (the public
+// devnet RPC rate-limits the polling that per-transaction confirmation does), then read the buffer once and resend
+// only the chunks that aren't there yet.
+const CHUNK = 900;
+const PAUSE = Number(process.env.UNCHART_WRITE_PAUSE_MS ?? 150);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const offsets: number[] = [];
+for (let o = 0; o < so.length; o += CHUNK) offsets.push(o);
+const writeIx = (offset: number) => new TransactionInstruction({ // Write
+  programId: LOADER,
+  keys: [
+    { pubkey: bufferKey, isSigner: false, isWritable: true },
+    { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+  ],
+  data: Buffer.concat([u32(1), u32(offset), u64(Math.min(CHUNK, so.length - offset)), so.subarray(offset, offset + CHUNK)]),
+});
+for (let round = 0; ; round++) {
+  const written = (await patiently(() => connection.getAccountInfo(bufferKey)))!.data;
+  const missing = offsets.filter((o) => {
+    const end = Math.min(o + CHUNK, so.length);
+    return !written.subarray(37 + o, 37 + end).equals(so.subarray(o, end));
+  });
+  console.log(`round ${round}: ${offsets.length - missing.length}/${offsets.length} chunks in the buffer`);
+  if (!missing.length) break;
+  if (round >= 8) throw new Error(`buffer incomplete; resume with UNCHART_BUFFER=${bufferKey.toBase58()}`);
+  const { blockhash } = await patiently(() => connection.getLatestBlockhash());
+  for (const offset of missing) {
+    const tx = new Transaction({ feePayer: payer.publicKey, recentBlockhash: blockhash }).add(fee, writeIx(offset));
+    tx.sign(payer);
+    await patiently(() => connection.sendRawTransaction(tx.serialize(), { skipPreflight: true }));
+    await sleep(PAUSE);
+  }
+  await sleep(12_000);
+}
 
 const [programData] = PublicKey.findProgramAddressSync([PROGRAM.toBuffer()], LOADER);
-const sig = await sendAndConfirmTransaction(
+const sig = await patiently(() => sendAndConfirmTransaction(
   connection,
   new Transaction().add(
     fee,
@@ -96,7 +143,7 @@ const sig = await sendAndConfirmTransaction(
       keys: [
         { pubkey: programData, isSigner: false, isWritable: true },
         { pubkey: PROGRAM, isSigner: false, isWritable: true },
-        { pubkey: buffer.publicKey, isSigner: false, isWritable: true },
+        { pubkey: bufferKey, isSigner: false, isWritable: true },
         { pubkey: payer.publicKey, isSigner: false, isWritable: true },
         { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
         { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
@@ -106,5 +153,5 @@ const sig = await sendAndConfirmTransaction(
     }),
   ),
   [payer],
-);
+));
 console.log("upgraded", PROGRAM.toBase58(), sig);

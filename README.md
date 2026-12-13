@@ -101,6 +101,11 @@ A freeze transaction has two instructions:
    freeze creates the owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a
    **Moment** (PDA `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
 
+The long tail is in the data too: `freeze` version 2 (instruction `1`, what the app sends since December 13) stores
+the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps every digit, and CoinGecko ids up to
+64 bytes; its moments carry the tag `unchmom2`. Version 1 (micro-dollars, ids up to 32 bytes) still works for older
+installs, and its moments are untouched.
+
 So a world is not just pretty: anyone can check on chain that it belongs to that wallet and to no one else.
 
 The payer is a separate signer. Unchart's sponsor pays fees and rent, so nobody needs SOL to freeze a moment. The
@@ -122,8 +127,11 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
 | Proof over another message | rejected, error 3 |
 | Skipping to moment #5 | rejected, error 4 |
 | Invalid mood value | rejected, error 5 |
+| v2 keeps $0.000000123456789 and a 50-byte CoinGecko id | ok · [tx](https://explorer.solana.com/tx/2XUs8nngDXChQwHT2V5uaePXrJYP5gzG8eKHsF4KZDTN53tPUyu6WKENzSS7W5rRocpKqBwnBsMssR2ZpEM3HzEv?cluster=devnet) |
+| v2 with a negative price, or an id over 64 bytes | rejected, error 5 |
 | Owner with 0 SOL, sponsored by Unchart | ok · [tx](https://explorer.solana.com/tx/4S968i4jM4yTGTDMoka4QeYnNsRNwR3vfTcVhenTKjxHYxqtNGdwE3zmrN551mj2otyUpjJqysL768b4TTJZXkKR?cluster=devnet) |
 | Sponsored freeze through the Worker | ok · [tx](https://explorer.solana.com/tx/4Xw8cg8QFwdvG3vM1EyALdRWMGY2uEyob1PQzqSeow3FepKWLQQbn37CM5gKc99MqgdKW6Hmve3u12uLseXpm5S5?cluster=devnet) |
+| Sponsored v2 freeze through the Worker (December 13) | ok · [tx](https://explorer.solana.com/tx/51UiuUkJeamnq5xKveCe2hkBiGiMgfdFqA4DBdtk4BZritAzrLxXwz2Z6XdnRKUUi26QpoqnfYKxMi3N9wV2dVZb?cluster=devnet) |
 | Worker asked to sign an extra transfer out of the sponsor | refused |
 | Freeze from the app (Seeker Connect + Fake Wallet, emulator) | ok · [tx](https://explorer.solana.com/tx/4JWjXjQPeD4cLSV2fNy2jWZ8Cb8oQ7z25hGGTK4UTK6o4EfDJ3YhrpqTHyw4UcoSGZzKe85HHBSaJJLGdwVSioMJ?cluster=devnet) |
 

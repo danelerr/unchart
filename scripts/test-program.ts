@@ -52,6 +52,20 @@ function freezeIx(owner: PublicKey, index: number, coin = "solana", priceMicro =
   });
 }
 
+/** Version 2: the price as an f64, ids up to 64 bytes. */
+function freezeV2Ix(owner: PublicKey, index: number, coin: string, price: number, changeBps = 1234, mood = 2) {
+  const c = Buffer.from(coin);
+  const data = Buffer.alloc(1 + 8 + 4 + 1 + 1 + c.length);
+  data.writeUInt8(1, 0);
+  data.writeDoubleLE(price, 1);
+  data.writeInt32LE(changeBps, 9);
+  data.writeUInt8(mood, 13);
+  data.writeUInt8(c.length, 14);
+  c.copy(data, 15);
+  const ix = freezeIx(owner, index);
+  return new TransactionInstruction({ programId: PROGRAM, keys: ix.keys, data });
+}
+
 const proofIx = (signer: Keypair, message = SIGN_MESSAGE) =>
   Ed25519Program.createInstructionWithPrivateKey({ privateKey: signer.secretKey, message });
 
@@ -94,12 +108,23 @@ const count = (await connection.getAccountInfo(worldPda(owner.publicKey)))!.data
 const coin = moment1.data.subarray(98, 98 + moment1.data[97]).toString();
 console.log(`${count === 2 && coin === "seeker" && moment1.data[96] === 1 ? "ok  " : "FAIL"}  second freeze: moment #1 (${coin}, Clear), world has ${count} moments · https://explorer.solana.com/tx/${tx2}?cluster=devnet`);
 
+// 2b. Version 2: a long-tail price keeps every digit, and a long CoinGecko id fits.
+const tiny = 0.000000123456789;
+const longId = "a-very-long-coingecko-id-for-a-long-tail-token-xyz"; // 50 bytes, over v1's 32
+const tx2b = await send([owner], proofIx(owner), freezeV2Ix(owner.publicKey, 2, longId, tiny));
+const moment2 = (await connection.getAccountInfo(momentPda(owner.publicKey, 2)))!;
+const v2ok = moment2.data.subarray(0, 8).toString() === "unchmom2" && moment2.data.readDoubleLE(84) === tiny &&
+  moment2.data.subarray(98, 98 + moment2.data[97]).toString() === longId;
+console.log(`${v2ok ? "ok  " : "FAIL"}  v2 freeze keeps $${tiny} and a ${longId.length}-byte id · https://explorer.solana.com/tx/${tx2b}?cluster=devnet`);
+await expectError("v2 with a negative price", 5, [owner], proofIx(owner), freezeV2Ix(owner.publicKey, 3, "solana", -1));
+await expectError("v2 with an id over 64 bytes", 5, [owner], proofIx(owner), freezeV2Ix(owner.publicKey, 3, "x".repeat(65)));
+
 // 3. Attempts to cheat.
-await expectError("freeze with no signature proof", 2, [owner], freezeIx(owner.publicKey, 2));
-await expectError("proof signed by another key", 3, [owner], proofIx(stranger), freezeIx(owner.publicKey, 2));
-await expectError("proof over another message", 3, [owner], proofIx(owner, Buffer.from("Unchart\n\nsomething else")), freezeIx(owner.publicKey, 2));
+await expectError("freeze with no signature proof", 2, [owner], freezeIx(owner.publicKey, 3));
+await expectError("proof signed by another key", 3, [owner], proofIx(stranger), freezeIx(owner.publicKey, 3));
+await expectError("proof over another message", 3, [owner], proofIx(owner, Buffer.from("Unchart\n\nsomething else")), freezeIx(owner.publicKey, 3));
 await expectError("skipping to moment #5", 4, [owner], proofIx(owner), freezeIx(owner.publicKey, 5));
-await expectError("bad mood value", 5, [owner], proofIx(owner), freezeIx(owner.publicKey, 2, "solana", 1n, 0, 9));
+await expectError("bad mood value", 5, [owner], proofIx(owner), freezeIx(owner.publicKey, 3, "solana", 1n, 0, 9));
 
 // 4. Sponsored: an owner with no SOL at all freezes a moment; the payer covers fees and rent.
 const broke = Keypair.generate();
