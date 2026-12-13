@@ -172,8 +172,11 @@ fun WorldScreen(
 
     val liveMood = state.coin?.let(MarketWeather::mood) ?: Mood.Clear
     val target = state.preview?.let(Weather::of) ?: shownCoin?.let(MarketWeather::weather) ?: Weather.Clear
-    val shown = animateWeather(target)
-    val horizon = animateHorizon(shownCoin?.horizon)
+    // The weather and the week change at once: the watercolor is painted once per change, never frame by frame
+    // (measured on an S23: blending them repainted it every frame, ~73 ms each). The transition is the cheap
+    // "color comes back" effect below.
+    val shown = target
+    val horizon = shownCoin?.horizon
     val panelBackdrop = rememberLayerBackdrop()
     var showWidgets by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(false) }
@@ -196,12 +199,15 @@ fun WorldScreen(
         if (reveal.value < 1f) reveal.animateTo(1f, tween(1550, easing = LinearEasing))
         onRevealDone() // also tells the first-run story if this phone hasn't seen it
     }
-    // Opening the app or changing the scene: the color comes back from the sun, as on the wallpaper.
+    // Opening the app, changing the scene, choosing a token or previewing a weather: the color comes back from the
+    // sun, as on the wallpaper. Sliding across tokens in the sheet only swaps the painting, so it stays light.
     val develop = remember { Animatable(1f) }
-    LaunchedEffect(dna) {
+    val shownMood = state.preview ?: liveMood
+    val reading = Triple(dna, state.coin?.id, state.preview)
+    LaunchedEffect(reading) {
         if (state.justPainted) return@LaunchedEffect
         develop.snapTo(0f)
-        develop.animateTo(1f, tween((Develop.seconds(liveMood) * 1000).toInt(), easing = FastOutSlowInEasing))
+        develop.animateTo(1f, tween((Develop.seconds(shownMood) * 1000).toInt(), easing = FastOutSlowInEasing))
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -505,43 +511,6 @@ private fun TokenSheet(
         )
         Credit(fg)
     }
-}
-
-/** The far ridge flows from one token's week to another's instead of jumping. */
-@Composable
-private fun animateHorizon(target: FloatArray?): FloatArray? {
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(target?.contentHashCode()) {
-        if (target.contentEquals(to)) return@LaunchedEffect
-        from = lerpHorizon(from, to, progress.value)
-        to = target
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
-    }
-    return lerpHorizon(from, to, progress.value)
-}
-
-private fun lerpHorizon(a: FloatArray?, b: FloatArray?, t: Float): FloatArray? {
-    if (a == null || b == null || a.size != b.size || t >= 1f) return b
-    return FloatArray(b.size) { i -> a[i] + (b[i] - a[i]) * t }
-}
-
-/** Moves smoothly from whatever weather is on screen to a new target. */
-@Composable
-private fun animateWeather(target: Weather): Weather {
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(target) {
-        if (target == to) return@LaunchedEffect
-        from = Weather.lerp(from, to, progress.value)
-        to = target
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(1600, easing = FastOutSlowInEasing))
-    }
-    return Weather.lerp(from, to, progress.value)
 }
 
 @Composable
