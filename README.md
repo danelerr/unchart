@@ -5,7 +5,8 @@
 Unchart personalizes your Seeker with a living watercolor: a live wallpaper and widgets that show how your token
 is doing without the stress of a chart. When it rises, color floods back and the sun comes out; when it falls,
 the world drains to grey and fog rolls in; its last seven days, from CoinGecko, are the shape of the farthest
-mountains. Pick the token and the scene. Sign with your wallet and the colors and the land become yours alone.
+mountains. Your wallet's signature paints the world and stamps it with your seal; you pick the token, any token
+CoinGecko lists.
 
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026.
 Site and APK: [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev)
@@ -26,25 +27,31 @@ flowchart LR
     A -- Freeze this moment --> P[Unchart program on Solana]
 ```
 
-1. **Make it yours.** Pick the token whose market paints your phone (SOL, SKR, JUP, BONK, WIF or BTC) and the
-   scene: Valley, Coast or Dunes. You can start without a wallet.
+1. **Your wallet paints it.** Sign one plain-text message with your Seeker wallet (shown before the wallet opens,
+   see [What you sign](#what-you-sign)). Its 64 bytes appear as squares of ink, turn into your **seal**, and the
+   seal flies onto the painting while the world is painted underneath. Ed25519 is deterministic, so the same wallet
+   always gives the same signature and the same world, on any phone, with nothing stored on a server. SHA-256 of
+   the signature picks one of eight hand-made palettes and turns it around the color wheel (up to 28°), the land
+   (a valley, a coast or dunes), the ridge lines, the sun, the water and the seal: 8×8 squares, mirrored like a
+   stamp, pressed in vermilion like a painter's chop. "Your world" shows these traits in plain words.
 2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
    swing. Fast moves in the last hour add rain. The farthest ridge is the token's last 7 days from CoinGecko. The
-   panel says it in words too: "Sunny · BTC +1.9% · 24h".
+   panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker has six,
+   and search finds the rest, the long tail included.
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
    and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
    rising day, slow and cold on a falling one. Then it stays still.
-4. **One of a kind with your wallet.** Signing one fixed message (shown before the wallet opens, see
-   [What you sign](#what-you-sign)) makes the world yours: Ed25519 is deterministic, so the same wallet always gives
-   the same signature and the same world, on any phone, with nothing stored on a server. SHA-256 of the signature
-   picks one of eight hand-made palettes, the ridge lines, the sun, the water and the first scene.
+4. **What am I seeing?** Numbered marks on the painting itself: the sun (today), the far mountains with a dotted
+   line of the token's 7 days from "7 days ago" to "now", and the seal (your wallet), with their meaning below and a
+   preview of each weather. It appears after signing and stays one tap away.
 5. **Widgets, also on the lock screen.** *Window* shows your world with today's weather; *Seal* shows the token's
    day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
-6. **Freeze this moment.** One approval in the wallet records the moment on Solana with Unchart's own program,
-   which also proves on chain that the world's seed came from your signature. Unchart pays the fees.
+6. **Put it on Solana.** The first approval registers the world to your wallet with Unchart's own program, which
+   proves on chain that the world's seed came from your signature, and keeps today's reading as its first moment;
+   then "on Solana" shows next to your seal. Every later freeze adds a moment. Unchart pays the fees.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
