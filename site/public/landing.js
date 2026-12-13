@@ -6,7 +6,11 @@
 
   var WORKER = "https://unchart-weather.parmelia.workers.dev/weather?ids=";
   var TOKENS = [["solana", "SOL"], ["seeker", "SKR"], ["jupiter-exchange-solana", "JUP"], ["bonk", "BONK"], ["dogwifcoin", "WIF"], ["bitcoin", "BTC"]];
-  var MOODS = { Mist: { label: "Foggy", sun: "#A9ADB6", ms: 2300 }, Clear: { label: "Clear", sun: "#7C7FAE", ms: 1700 }, Bloom: { label: "Sunny", sun: "#F08A4B", ms: 1300 } };
+  var MOODS = {
+    Mist: { label: "Foggy", sun: "#A9ADB6", ms: 2300, w: ["#9aa3af", "#6f7886"] },
+    Clear: { label: "Clear", sun: "#7C7FAE", ms: 1700, w: ["#5fa597", "#6e70ae"] },
+    Bloom: { label: "Sunny", sun: "#F08A4B", ms: 1300, w: ["#f08a4b", "#d9566a"] },
+  };
   var PAPER = [242, 236, 225];
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -101,7 +105,11 @@
       ? "What if " + (coin ? coin.symbol : "it") + " " + (state.whatIf < 0 ? "fell" : "rose") + " 2%"
       : coin ? coin.symbol + " " + pct(coin.change24h) + " · 24h" : "Sample · market offline";
     change = change === null ? 0 : change;
-    wordSun.style.background = m.sun;
+    // "Without" and the logo's square take the weather, like the page's field: warm, calm or grey.
+    var root = document.documentElement.style;
+    root.setProperty("--w1", m.w[0]);
+    root.setProperty("--w2", m.w[1]);
+    root.setProperty("--wsun", m.sun);
     // The page's field of squares takes this weather too, in a wave that starts at the phone.
     var box = canvas.getBoundingClientRect();
     window.dispatchEvent(new CustomEvent("unchart:weather", { detail: { accent: m.sun, mood: mood, x: box.left + box.width / 2, y: box.top + box.height * 0.3 } }));

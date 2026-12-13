@@ -38,7 +38,12 @@
   .bar { position: sticky; top: 0; z-index: 20; background: rgba(243, 242, 238, 0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 20px; }
   .word { font: 800 18px var(--display); letter-spacing: 0.06em; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-  .word i { width: 11px; height: 11px; background: var(--sun); display: inline-block; transition: background 1.2s; }
+  /* The weather of the demo's phone, shared by the logo's square and "without": registered so they can transition. */
+  @property --w1 { syntax: "<color>"; inherits: true; initial-value: #6fb0a3; }
+  @property --w2 { syntax: "<color>"; inherits: true; initial-value: #6e70ae; }
+  @property --wsun { syntax: "<color>"; inherits: true; initial-value: #7c7fae; }
+  :root { transition: --w1 0.9s ease 0.15s, --w2 0.9s ease 0.35s, --wsun 0.9s ease; }
+  .word i { width: 11px; height: 11px; background: var(--wsun); display: inline-block; }
   .bar nav { display: flex; gap: 26px; }
   .bar nav a { text-decoration: none; font: 500 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; }
   .bar nav a:hover { color: var(--ink); }
@@ -48,7 +53,7 @@
   .hero { padding: 0; border-top: 0; }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 40px; align-items: center; min-height: calc(100svh - 60px); padding-top: 40px; padding-bottom: 56px; }
   h1 { font: 800 clamp(46px, 6.6vw, 92px)/0.93 var(--display); letter-spacing: -0.035em; text-transform: uppercase; margin: 18px 0 0; }
-  h1 em { font-style: normal; color: var(--muted); }
+  h1 em { font-style: normal; color: var(--muted); background: linear-gradient(100deg, var(--w1), var(--w2)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   .lede { max-width: 31em; color: var(--muted); margin: 24px 0 30px; }
   .lede b { color: var(--ink); font-weight: 500; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -345,6 +350,6 @@
   </div>
 </footer>
 <script src="/particles.js?v=2026121305"></script>
-<script src="/landing.js?v=2026121305"></script>
+<script src="/landing.js?v=2026121306"></script>
 </body>
 </html>
