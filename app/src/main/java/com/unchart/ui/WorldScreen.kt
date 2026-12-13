@@ -277,7 +277,7 @@ fun WorldScreen(
             }
         }
         if (state.showingGuide) {
-            ExplainOverlay(state, dna, shown, horizon, sealed = signed, onPreview = onPreview, onClose = onStorySkip)
+            ExplainOverlay(state, dna, shown, horizon, sealed = signed, backdrop = backdrop, onPreview = onPreview, onClose = onStorySkip)
         }
         Presence(if (state.choosingToken) Unit else null, onGone = {
             if (held?.id != state.coin?.id) swap = SWAP_START

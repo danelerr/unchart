@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
@@ -183,7 +185,7 @@ fun traits(dna: WorldDna): List<Pair<String, String>> {
 }
 
 /** The "what if" days a preview can show: the token falls 2%, stays flat or rises 2% in 24 hours. */
-private val WhatIf = listOf(-2.0 to "falls 2%", 0.0 to "stays flat", 2.0 to "rises 2%")
+private val WhatIf = listOf(-2.0 to "Falls 2%", 0.0 to "Flat", 2.0 to "Rises 2%")
 
 /**
  * "Why am I seeing this?": first the reason in words, from today's CoinGecko numbers; then numbered marks on the
@@ -197,6 +199,7 @@ fun ExplainOverlay(
     weather: Weather,
     horizon: FloatArray?,
     sealed: Boolean,
+    backdrop: Backdrop,
     onPreview: (Double?) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -240,44 +243,51 @@ fun ExplainOverlay(
             Text("now", Modifier.offset { at(pts.last().x - with(density) { 40.dp.toPx() }, pts.last().y + 14f) }, style = labelStyle)
         }
 
+        // A compact glass panel, never taller than 44% of the screen, so the sun, the dotted week and the seal it
+        // explains stay in view above it. It scrolls if large fonts need more room.
+        val panel = rememberLayerBackdrop()
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.72f).background(Ink.copy(alpha = 0.86f))
-                .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                .heightIn(max = maxHeight * 0.44f)
+                .glassPanel(backdrop, dark = true, radius = 28.dp, tint = 0.74f, exported = panel)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Text(
                 coin?.let(MarketWeather::why) ?: "A sample world. Follow a token and its market sets the weather.",
-                Modifier.padding(bottom = 8.dp),
-                style = TextStyle(fontFamily = Fraunces, fontSize = 18.sp, lineHeight = 24.sp, color = Paper),
+                style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
             )
-            Legend("1", "Today: ${coin?.symbol ?: "the token"} ${coin?.let(MarketWeather::change) ?: ""} in 24 hours", "A high, warm sun means it is up; a low, grey one, down. Color is the day too: vivid when up, foggy when down.")
-            if (ridge != null) Legend("2", "${coin?.symbol ?: "Its"}'s last 7 days", "The far mountains are its price line, from CoinGecko.")
-            if (sealed) Legend("3", "Your wallet's seal", "Made from your signature, like a painter's seal. Only your wallet has it.")
+            // What each number on the painting is, in one line: the sentence above already says what they mean.
+            Text(
+                listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),
+                Modifier.padding(top = 8.dp),
+                style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
+            )
             if (dna.palette.night) {
                 Text(
                     if (sealed) "Your wallet painted a night world. It doesn't follow the clock." else "A night world: it comes from the signature, not the clock.",
-                    Modifier.padding(top = 2.dp, start = 22.dp),
+                    Modifier.padding(top = 4.dp),
                     style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
                 )
             }
             if (coin != null) {
-                Text("What if ${coin.symbol}…", Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Text("What if ${coin.symbol}…", Modifier.padding(top = 12.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Paper))
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WhatIf.forEach { (change, label) ->
                         val active = state.preview == change
-                        TextChip(if (active) "• $label" else label, active) { onPreview(if (active) null else change) }
+                        GlassChip(if (active) "• $label" else label, panel, { onPreview(if (active) null else change) }, Modifier.weight(1f), dark = true)
                     }
                 }
-                Text(
-                    state.preview?.let { change ->
-                        val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
-                        "A preview: if ${coin.symbol} $what over the last 24 hours instead (it would be about ${MarketWeather.price(MarketWeather.priceIf(coin, change))} now), your world would look like this. The real weather always comes from CoinGecko."
-                    } ?: "Tap one to see your world on another day.",
-                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                state.preview?.let { change ->
+                    val what = when { change < 0 -> "had fallen 2%"; change > 0 -> "had risen 2%"; else -> "had stayed flat" }
+                    Text(
+                        "A preview: if ${coin.symbol} $what instead, it would be about ${MarketWeather.price(MarketWeather.priceIf(coin, change))}. The real weather comes from CoinGecko.",
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
+                    )
+                }
             }
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                TextChip(if (state.preview == null) "Got it" else "Back to today", true, onClose)
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                GlassChip(if (state.preview == null) "Got it" else "Back to today", panel, onClose, dark = true)
             }
         }
     }
@@ -285,29 +295,7 @@ fun ExplainOverlay(
 
 private val markStyle = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper)
 
-@Composable
-private fun Legend(number: String, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(number, Modifier.width(22.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
-        Column {
-            Text(title, style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
-            Text(body, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)))
-        }
-    }
-}
-
 private val labelStyle = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = Paper)
-
-@Composable
-private fun TextChip(text: String, strong: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.padding(4.dp).background(if (strong) Paper.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(999.dp))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = if (strong) FontWeight.Medium else FontWeight.Normal, color = Paper))
-    }
-}
 
 /**
  * Where the far ridge is drawn, as pixels: the same mapping as the shader's horizonRidge for each land, so the dotted
