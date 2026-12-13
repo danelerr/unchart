@@ -282,8 +282,8 @@ Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dap
 - a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.2;
 - [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, seven 1080×1920 screenshots and the listing
   text ([`publishing/listing.md`](publishing/listing.md));
-- [privacy policy](https://unchart.parmelia.workers.dev/privacy.html) and
-  [terms](https://unchart.parmelia.workers.dev/terms.html), linked inside the app as the developer agreement asks.
+- [privacy policy](https://unchart.parmelia.workers.dev/privacy) and
+  [terms](https://unchart.parmelia.workers.dev/terms), linked inside the app as the developer agreement asks.
 
 ## Repository
 
@@ -301,6 +301,10 @@ Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dap
 | `scripts/` | Program upgrade and devnet tests |
 | `publishing/` | Solana dApp Store listing: icon, banner, screenshots, texts |
 | `DECISIONES.md` | Every technical decision with the doc that backs it (Spanish) |
+
+## License
+
+[MIT](LICENSE). Third-party pieces keep their own licenses, in [`licenses/`](licenses/).
 
 ## Credits
 

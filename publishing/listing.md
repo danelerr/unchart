@@ -16,8 +16,8 @@ Everything the [Publisher Portal](https://publish.solanamobile.com) asks for, fo
 | Banner | [`banner-1200x600.png`](banner-1200x600.png) |
 | Screenshots | [`screenshots/`](screenshots/): seven at 1080×1920 (9:16), under 3 MB each |
 | Website | https://unchart.parmelia.workers.dev |
-| Privacy policy | https://unchart.parmelia.workers.dev/privacy.html |
-| Terms of service | https://unchart.parmelia.workers.dev/terms.html |
+| Privacy policy | https://unchart.parmelia.workers.dev/privacy |
+| Terms of service | https://unchart.parmelia.workers.dev/terms |
 | Support and contact email | Filled in by the publisher in the portal |
 
 ## Long description
