@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import android.util.DisplayMetrics
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
@@ -67,7 +68,8 @@ class TokenWidget : GlanceAppWidget() {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         Widgets.loadSymbols(context)
         provideContent {
-            Drawn({ store -> store.reading(Widgets.sticker(store, widgetId).coinId) }, { coin ->
+            // What a sticker shows of a reading: the rest can change without drawing it again.
+            Drawn({ store -> store.reading(Widgets.sticker(store, widgetId).coinId)?.copy(fetchedAt = 0, updatedAt = 0, change1h = 0.0, change7d = 0.0, horizon = emptyList()) }, { store -> Widgets.sticker(store, widgetId) }, { coin ->
                 Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://token/${coin?.id}")).putExtra(MainActivity.OPEN_TOKEN, coin?.id)
             }) { art, store, coin, width, height, night -> art.token(Widgets.sticker(store, widgetId), coin, Widgets.symbol(coin), width, height, night) }
         }
@@ -82,7 +84,7 @@ class WhyWidget : GlanceAppWidget() {
         provideContent {
             // Its edge is the system's, so opening the app grows from the widget.
             val shape = GlanceModifier.appWidgetBackground().cornerRadius(android.R.dimen.system_app_widget_background_radius)
-            Drawn({ store -> store.reading(null) }, { Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://why")).putExtra(MainActivity.OPEN_WHY, true) }, shape) { art, _, coin, width, height, night ->
+            Drawn({ store -> store.reading(null)?.copy(fetchedAt = 0, change1h = 0.0) }, { null }, { Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://why")).putExtra(MainActivity.OPEN_WHY, true) }, shape) { art, _, coin, width, height, night ->
                 art.why(coin, Widgets.symbol(coin), width, height, night, radius = 0f) // The launcher rounds it.
             }
         }
@@ -92,25 +94,28 @@ class WhyWidget : GlanceAppWidget() {
 /**
  * A widget drawn as one image, by day and at night: Android shows the one for the phone's mode and changes it by itself,
  * without waking the app (https://developer.android.com/reference/android/widget/RemoteViews#setIcon(int,%20java.lang.String,%20android.graphics.drawable.Icon,%20android.graphics.drawable.Icon)).
- * Glance reuses a running composition for the next updates, so what it shows is read in here, again at every
- * [Widgets.revision].
+ * Glance reuses a running composition for the updates of the next seconds, so what it shows is read in here, again at
+ * every [Widgets.revision]. While it lasts, only what changed is drawn.
  */
 @Composable
-private fun Drawn(coinOf: (SeedStore) -> Coin?, open: (Coin?) -> Intent, modifier: GlanceModifier = GlanceModifier, draw: (WidgetArt, SeedStore, Coin?, Int, Int, Boolean) -> Bitmap) {
+private fun Drawn(coinOf: (SeedStore) -> Coin?, styleOf: (SeedStore) -> Sticker?, open: (Coin?) -> Intent, modifier: GlanceModifier = GlanceModifier, draw: (WidgetArt, SeedStore, Coin?, Int, Int, Boolean) -> Bitmap) {
     val context = LocalContext.current
     val size = LocalSize.current
     val revision by Widgets.revision.collectAsState()
-    val (coin, view) = remember(revision, size) {
-        val store = SeedStore(context)
-        val coin = coinOf(store)
+    val store = remember { SeedStore(context) }
+    val theme = remember(revision) { store.theme }
+    val coin = remember(revision) { coinOf(store) }
+    val style = remember(revision) { styleOf(store) }
+    val symbol = remember(revision, coin) { Widgets.symbol(coin) }
+    val view = remember(theme, coin, style, symbol, size) {
         val density = Widgets.density(context, size.width.value, size.height.value)
         val width = (size.width.value * density).roundToInt().coerceAtLeast(1)
         val height = (size.height.value * density).roundToInt().coerceAtLeast(1)
         val art = WidgetArt(context, density)
         fun icon(night: Boolean) = Icon.createWithBitmap(draw(art, store, coin, width, height, night))
-        coin to RemoteViews(context.packageName, R.layout.widget_image).apply {
-            if (store.theme == Theme.System) setIcon(R.id.widget_image, "setImageIcon", icon(night = false), icon(night = true))
-            else setImageViewIcon(R.id.widget_image, icon(store.theme.night(false))) // Always the same one.
+        RemoteViews(context.packageName, R.layout.widget_image).apply {
+            if (theme == Theme.System) setIcon(R.id.widget_image, "setImageIcon", icon(night = false), icon(night = true))
+            else setImageViewIcon(R.id.widget_image, icon(theme.night(false))) // Always the same one.
             setContentDescription(R.id.widget_image, words(coin))
         }
     }
@@ -172,12 +177,15 @@ object Widgets {
         ids(context, TokenWidgetReceiver::class.java).forEach { add(sticker(store, it).coinId ?: store.coinId) }
     }.distinct()
 
-    /** The symbols of those tokens, ready to be drawn. */
-    internal suspend fun loadSymbols(context: Context) = withContext(Dispatchers.IO) {
+    /** The symbols of those tokens, ready to be drawn. [online]: the ones the phone doesn't have are read too. True when none is missing. */
+    internal suspend fun loadSymbols(context: Context, online: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         val store = SeedStore(context)
         val needed = tokens(context, store).mapNotNull { store.reading(it)?.image }.toSet()
         symbols.keys.retainAll(needed)
-        needed.filterNot(symbols::containsKey).forEach { url -> runCatching { symbols[url] = CoinImages.load(context, url, SYMBOL_PX) } }
+        for (url in needed) if (url !in symbols.keys) runCatching {
+            (if (online) CoinImages.load(context, url, SYMBOL_PX) else CoinImages.kept(context, url, SYMBOL_PX))?.let { symbols[url] = it }
+        }
+        symbols.keys.containsAll(needed)
     }
 
     private fun ids(context: Context, receiver: Class<*>): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver))
@@ -195,10 +203,10 @@ object Widgets {
         )
     }
 
-    /** Only the widgets placed on the phone are drawn. */
-    suspend fun refresh(context: Context) {
-        if (!installed(context)) return
-        loadSymbols(context)
+    /** Only the widgets placed on the phone are drawn. [online] and the answer, as in [loadSymbols]. */
+    suspend fun refresh(context: Context, online: Boolean = true): Boolean {
+        if (!installed(context)) return true
+        val whole = loadSymbols(context, online)
         revision.update { it + 1 }
         for ((widget, receiver) in listOf(TokenWidget() to TokenWidgetReceiver::class.java, WhyWidget() to WhyWidgetReceiver::class.java)) {
             if (count(context, receiver) == 0) continue
@@ -210,15 +218,20 @@ object Widgets {
                 Log.w("Unchart", "Widget refresh failed", e)
             }
         }
+        return whole
     }
 
     /**
      * Pixels per dp for a widget of this size: the screen's, or fewer when it is large. Android limits the memory of what
-     * a widget shows, and each one carries its day and its night, upright and on its side.
+     * a widget shows, and each one carries its day and its night in every size its launcher may need.
      * https://developer.android.com/develop/ui/compose/glance/create-app-widget
      */
-    fun density(context: Context, widthDp: Float, heightDp: Float): Float =
-        minOf(context.resources.displayMetrics.density, sqrt(MAX_PIXELS / (widthDp * heightDp).coerceAtLeast(1f)))
+    fun density(context: Context, widthDp: Float, heightDp: Float, metrics: DisplayMetrics = context.resources.displayMetrics): Float {
+        // The limit is 6 bytes for each pixel of the screen. A launcher asks for up to three sizes, by day and at night:
+        // six images of 4 bytes a pixel, in four fifths of it.
+        val room = metrics.widthPixels.toFloat() * metrics.heightPixels * 6f * 0.8f / 24f
+        return minOf(metrics.density, sqrt(minOf(MAX_PIXELS, room) / (widthDp * heightDp).coerceAtLeast(1f)))
+    }
 
     /**
      * Asks the launcher to place a widget: a [sticker] made in the app, or the Why when there is none. The system shows

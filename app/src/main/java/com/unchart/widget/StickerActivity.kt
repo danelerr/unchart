@@ -91,7 +91,11 @@ class StickerActivity : ComponentActivity() {
                         setResult(Activity.RESULT_OK, result)
                         // The activity draws the widget before it leaves, and nothing cuts it halfway:
                         // https://developer.android.com/develop/ui/views/appwidgets/configuration#update-from-configuration
-                        lifecycleScope.launch { withContext(NonCancellable) { Widgets.refresh(applicationContext) }; finish() }
+                        // With what the phone already has, so it never waits for the network: what is missing comes later.
+                        lifecycleScope.launch {
+                            withContext(NonCancellable) { if (!Widgets.refresh(applicationContext, online = false)) Widgets.refreshLater(applicationContext, 0) }
+                            finish()
+                        }
                     }, Modifier.padding(top = 24.dp), dark = dark, enabled = !saving)
                 }
             }

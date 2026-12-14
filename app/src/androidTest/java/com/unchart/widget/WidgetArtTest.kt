@@ -5,6 +5,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.test.platform.app.InstrumentationRegistry
 import com.unchart.SeedStore
 import com.unchart.market.Coin
+import com.unchart.world.Mood
 import com.unchart.world.WorldDna
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -25,6 +26,10 @@ class WidgetArtTest {
             val contrast = ColorUtils.calculateContrast(ink, fill)
             assertTrue("$color, night $night, fell $fell: $contrast", contrast >= 4.5)
         }
+        for (mood in Mood.entries + null) for (night in listOf(false, true)) {
+            val contrast = ColorUtils.calculateContrast(art.accents(mood, night).second, art.ground(night))
+            assertTrue("24 h, $mood, night $night: $contrast", contrast >= 4.5)
+        }
     }
 
     /** From one cell to a tall one, with a token or before the first reading, they are drawn and nothing breaks. */
@@ -44,14 +49,16 @@ class WidgetArtTest {
         }
     }
 
-    /** Large widgets are drawn with fewer pixels: day and night, upright and on its side, they stay under Android's limit. */
+    /** Large widgets are drawn with fewer pixels: day and night, in the three sizes a launcher asks for, they stay under Android's limit. */
     @Test fun theyFitInMemory() {
-        val metrics = context.resources.displayMetrics
-        val limit = 6L * metrics.widthPixels * metrics.heightPixels
-        for ((w, h) in listOf(176f to 176f, 240f to 240f, 340f to 170f, 480f to 300f)) {
-            val density = Widgets.density(context, w, h)
-            assertTrue(density <= metrics.density)
-            assertTrue("$w by $h dp", (w * density * h * density * 4).toLong() * 4 < limit)
+        for ((width, height, density) in listOf(Triple(720, 1600, 2f), Triple(1080, 2400, 2.75f), Triple(1200, 2670, 3f), Triple(1440, 3200, 4f))) {
+            val metrics = android.util.DisplayMetrics().apply { widthPixels = width; heightPixels = height; this.density = density }
+            val limit = 6L * width * height
+            for ((w, h) in listOf(176f to 176f, 240f to 240f, 340f to 170f, 480f to 300f)) {
+                val drawn = Widgets.density(context, w, h, metrics)
+                assertTrue(drawn <= density)
+                assertTrue("$w by $h dp on $width x $height", (w * drawn * h * drawn * 4).toLong() * 6 < limit)
+            }
         }
     }
 

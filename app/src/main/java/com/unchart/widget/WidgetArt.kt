@@ -78,7 +78,8 @@ class WidgetArt(
         val u = side / 172f
         val cx = side / 2f
         fun line(text: String, y: Float, paint: Paint, room: Float) = canvas.write(text, cx, y * u, paint.apply { textAlign = Paint.Align.CENTER }, room * u)
-        // One cell holds the symbol and its number; with more room, the price and where it all comes from.
+        // One cell holds the symbol and its number; with more room, the price too. CoinGecko is always named:
+        // https://brand.coingecko.com/resources/attribution-guide
         val large = side >= 96 * dp
         if (large) {
             canvas.logo(logo, coin, cx, 54 * u, 50 * u, ink)
@@ -86,11 +87,22 @@ class WidgetArt(
             line(coin?.let { "${it.symbol} · ${MarketWeather.price(it.price)}" } ?: "Open Unchart", 128f, body(11.5f * u, ink), 112f)
             line("CoinGecko", 141f, body(8f * u, ColorUtils.setAlphaComponent(ink, 205)), 90f)
         } else {
-            canvas.logo(logo, coin, cx, 66 * u, 66 * u, ink)
-            line(coin?.let(MarketWeather::change) ?: "…", 132f, body(30 * u, ink, 600), 124f)
+            canvas.logo(logo, coin, cx, 54 * u, 58 * u, ink)
+            line(coin?.let(MarketWeather::change) ?: "…", 112f, body(29 * u, ink, 600), 124f)
+            line("CoinGecko", 133f, body(16f * u, ink), 104f)
         }
         return image
     }
+
+    /** The color of the last 24 hours: for its squares, and for its label, which is small and needs more contrast. */
+    internal fun accents(mood: Mood?, night: Boolean): Pair<Int, Int> = when (mood) {
+        Mood.Bloom -> if (night) 0xFFFF9A5C to 0xFFFF9A5C else 0xFFE06A2E to 0xFFB04512
+        Mood.Mist -> if (night) 0xFFAEB4C2 to 0xFFAEB4C2 else 0xFF868C9A to 0xFF5E6472
+        else -> if (night) 0xFF9EA1DC to 0xFF9EA1DC else 0xFF5D60A8 to 0xFF5D60A8
+    }.let { (squares, words) -> squares.toInt() to words.toInt() }
+
+    /** What [why] is drawn on. */
+    internal fun ground(night: Boolean): Int = if (night) 0xFF16141A.toInt() else 0xFFFFFAF1.toInt()
 
     /**
      * Why the screen looks the way it does: the token's day in a sentence and its week in squares, CoinGecko's 56 points
@@ -99,15 +111,10 @@ class WidgetArt(
     fun why(coin: Coin?, logo: Bitmap?, width: Int, height: Int, night: Boolean, radius: Float = 28 * dp): Bitmap {
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
-        val ground = if (night) 0xFF16141A.toInt() else 0xFFFFFAF1.toInt()
         val ink = if (night) 0xFFF7F2EA.toInt() else 0xFF16141A.toInt()
         val quiet = ColorUtils.setAlphaComponent(ink, 184)
-        val accent = when (coin?.let(MarketWeather::mood)) {
-            Mood.Bloom -> if (night) 0xFFFF9A5C else 0xFFE06A2E
-            Mood.Mist -> if (night) 0xFFAEB4C2 else 0xFF868C9A
-            else -> if (night) 0xFF9EA1DC else 0xFF5D60A8
-        }.toInt()
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground })
+        val (accent, label) = accents(coin?.let(MarketWeather::mood), night)
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground(night) })
 
         val short = height < 104 * dp
         val pad = (if (short) 14 else 18) * dp
@@ -138,12 +145,12 @@ class WidgetArt(
             if (week != null && small.measureText(credit) / 2f + side + gap < width / 2f - pad) {
                 canvas.drawText("7 days", pad, y, small)
                 canvas.drawText(credit, width / 2f, y, Paint(small).apply { textAlign = Paint.Align.CENTER })
-                canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = accent; textAlign = Paint.Align.RIGHT })
+                canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = label; textAlign = Paint.Align.RIGHT })
             } else {
                 // Narrow: the credit first, and "24 h" if there is room left for it.
                 val last = small.measureText("24 h")
                 val both = week != null && small.measureText(credit) + gap + last < width - pad * 2
-                if (both) canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = accent; textAlign = Paint.Align.RIGHT })
+                if (both) canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = label; textAlign = Paint.Align.RIGHT })
                 canvas.write(credit, pad, y, small, width - pad * 2 - if (both) gap + last else 0f)
             }
         }

@@ -14,11 +14,21 @@ import java.security.MessageDigest
  * Android may empty when it needs the space: https://developer.android.com/training/data-storage/app-specific#internal-create-cache
  */
 object CoinImages {
+    private fun file(context: Context, url: String) =
+        File(File(context.cacheDir, "icons"), MessageDigest.getInstance("SHA-256").digest(url.encodeToByteArray()).joinToString("") { "%02x".format(it) })
+
+    /** The symbol, if the phone already has it: no network. At most [px] pixels a side. It reads the disk. */
+    fun kept(context: Context, url: String, px: Int): Bitmap? {
+        val file = file(context, url)
+        if (!file.exists()) return null
+        return runCatching { decoded(file.readBytes(), px) }.onFailure { file.delete() }.getOrNull() // Damaged: read again.
+    }
+
     /** At most [px] pixels a side. It reads the disk and maybe the network: call it off the main thread. */
     fun load(context: Context, url: String, px: Int): Bitmap {
-        val folder = File(context.cacheDir, "icons")
-        val file = File(folder, MessageDigest.getInstance("SHA-256").digest(url.encodeToByteArray()).joinToString("") { "%02x".format(it) })
-        if (file.exists()) runCatching { decoded(file.readBytes(), px) }.onSuccess { return it }.onFailure { file.delete() } // Damaged: read again.
+        kept(context, url, px)?.let { return it }
+        val file = file(context, url)
+        val folder = file.parentFile!!
         val bytes = URL(url).openConnection().apply { connectTimeout = 4000; readTimeout = 4000 }.getInputStream().use { it.readBytes() }
         val image = decoded(bytes, px) // Only what is an image is kept.
         runCatching {
