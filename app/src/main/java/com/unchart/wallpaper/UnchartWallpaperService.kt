@@ -21,6 +21,7 @@ import com.unchart.SeedStore
 import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
+import com.unchart.market.hasNetwork
 import com.unchart.widget.Widgets
 import com.unchart.world.Develop
 import com.unchart.world.Mood
@@ -172,7 +173,8 @@ class UnchartWallpaperService : WallpaperService() {
             paintReading(coin)
             val ttl = if (shouldStayStill()) STILL_REFRESH_MS else REFRESH_MS
             if (coin != null && System.currentTimeMillis() - coin.fetchedAt in 0 until ttl) return
-            if (refresh?.isActive == true) return
+            // Without a network it keeps its last weather, and the next time it is seen it asks at once.
+            if (refresh?.isActive == true || !hasNetwork(this@UnchartWallpaperService)) return
             refresh = scope.launch {
                 val fresh = MarketClient.current(store, ttl) ?: return@launch
                 if (!visible || !store.accept(fresh)) return@launch
