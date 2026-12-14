@@ -76,8 +76,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshMarket()
         viewModel.readTokens()
+        viewModel.refreshMarket()
     }
 
     override fun onStop() {

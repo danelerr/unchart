@@ -22,7 +22,9 @@ import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
 import com.unchart.market.readingsInOrder
 import com.unchart.widget.Widgets
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import com.unchart.world.Mood
 import com.unchart.world.WorldDna
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,7 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         Widgets.refreshLater(getApplication())
     }
     private var marketJob: Job? = null
-    private var tokenJob: Job? = null
+    private var tokenJob: Deferred<List<Coin>>? = null
 
     init {
         store.load()?.let { saved ->
@@ -135,8 +137,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
         _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens, days = store.days) }
-        refreshMarket()
         readTokens()
+        refreshMarket()
     }
 
     private fun loadSeeker(address: String) {
@@ -156,6 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The reading of the token followed. If the whole list is being read (see [readTokens]), it comes from there: one request. */
     fun refreshMarket(force: Boolean = false) {
         if (marketJob?.isActive == true) return
         val last = store.coin
@@ -166,8 +169,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         marketJob = viewModelScope.launch {
             _uiState.update { it.copy(refreshing = true) }
             val requested = store.coinId
+            val list = tokenJob?.takeIf { it.isActive }
             // Only a tap on Refresh skips the wait between tries; coming back to the app while offline respects it.
-            val coin = MarketClient.current(store, MARKET_TTL_MS, force)
+            val coin = if (list != null) list.await().find { it.id == requested } else MarketClient.current(store, MARKET_TTL_MS, force)
             if (coin != null && store.accept(coin)) {
                 _uiState.update { it.copy(coin = coin, offline = false, refreshing = false) }
                 widgetsChanged = true
@@ -186,9 +190,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tokens = _uiState.value.tokens
         val recent = tokens.map { it.id }.containsAll(ids) && System.currentTimeMillis() - tokens.minOf { it.fetchedAt } in 0 until TOKENS_TTL_MS
         if (recent || tokenJob?.isActive == true) return
-        tokenJob = viewModelScope.launch {
+        tokenJob = viewModelScope.async {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             _uiState.update { it.copy(tokens = read(it.tokens, readings)) }
+            readings
         }
     }
 
@@ -288,12 +293,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val recent = cached.size == ids.size && System.currentTimeMillis() - cached.minOf { it.fetchedAt } in 0 until MARKET_TTL_MS
         _uiState.update { it.copy(choosingToken = true, tokens = cached, tokenError = false, search = "", results = emptyList()) }
         if (recent || tokenJob?.isActive == true) return
-        tokenJob = viewModelScope.launch {
+        tokenJob = viewModelScope.async {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             _uiState.update { state ->
                 if (readings.isEmpty()) state.copy(tokenError = state.tokens.isEmpty())
                 else state.copy(tokens = read(state.tokens, readings), tokenError = false)
             }
+            readings
         }
     }
 
@@ -533,8 +539,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.clear()
         _uiState.update { UiState(theme = store.theme, myTokens = store.myTokens) }
         widgetsChanged = true
-        refreshMarket(force = true)
         readTokens()
+        refreshMarket(force = true)
     }
 
     private suspend fun perform(action: suspend () -> Unit) {
