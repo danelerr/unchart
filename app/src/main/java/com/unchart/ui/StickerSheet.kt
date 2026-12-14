@@ -80,9 +80,9 @@ internal fun StickerEditor(
             Canvas(Modifier.size(24.dp)) { drawPath(StickerShape.entries[i].path(size.width).asComposePath(), fg) }
         }
         LiquidRail(StickerColor.entries.size, sticker.color.ordinal, { onChange(sticker.copy(color = StickerColor.entries[it])) }, backdrop, dark, 52.dp, { StickerColor.entries[it].label }, Modifier.fillMaxWidth()) { i ->
-            val color = StickerColor.entries[i]
+            // Its light side also at night, when the sticker's letters wear it: six dark ones would look the same.
             Canvas(Modifier.size(24.dp)) {
-                drawCircle(Color(if (dark) color.ink else color.fill))
+                drawCircle(Color(StickerColor.entries[i].fill))
                 drawCircle(fg.copy(alpha = 0.35f), radius = size.minDimension / 2f - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             }
         }
