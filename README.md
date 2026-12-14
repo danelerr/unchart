@@ -12,10 +12,11 @@ Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam)
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
 
 <p>
-  <img src="site/public/shots/home.webp" width="190" alt="The live wallpaper and both widgets on the home screen: Sunny, JUP rose 1.7% in 24 hours">
-  <img src="site/public/shots/today.webp" width="190" alt="Today: the token's day is the weather, with CoinGecko data">
-  <img src="site/public/shots/why.webp" width="190" alt="Why am I seeing this: the reason in words and the token's week on the mountains">
-  <img src="site/public/shots/days.webp" width="190" alt="Days: three days kept on Solana, clear, sunny and foggy">
+  <img src="site/public/shots/home.webp" width="155" alt="The live wallpaper with two token stickers, SOL and BONK, and the Why widget: WIF rose 1.6% today, its week in squares">
+  <img src="site/public/shots/today.webp" width="155" alt="Today: the token's day is the weather, with CoinGecko data">
+  <img src="site/public/shots/why.webp" width="155" alt="Why am I seeing this: the reason in words and the token's week on the mountains">
+  <img src="site/public/shots/sticker.webp" width="155" alt="Making a token sticker: which token, in what shape and color">
+  <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, sunny and foggy">
 </p>
 
 **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
@@ -32,8 +33,8 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
    The round **?** tells you why, in words, and a slider shows the same world on another day, from −4% to +4%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
 5. On **You**, tap **Register my world**: one approval registers the world to your wallet with Unchart's program on
-   devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it. The *Window* and *Seal* widgets are
-   there too, as they look; tap one to add it (*Seal* also fits the lock screen, where the phone allows it).
+   devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it. Under *On
+   your phone*, tap **Token** to make a sticker of any of your tokens, or **Why** to add the week in squares.
 6. On **Days**, tap **Keep today**. Tap a kept day and your whole world goes back to its weather, read from Solana.
 7. The arrow at the top shares the world as an image, with its story or just the painting, or saves it to the gallery.
 
@@ -78,12 +79,15 @@ flowchart LR
    than they start." Then numbered marks on the painting itself: the sun (today), the far mountains with a dotted
    line of the token's 7 days, and the seal (your wallet). **What if MON had moved…** is a slider from −4%
    to +4%: let go and your world shows that day, with the price it would mean.
-5. **Day and night.** Every palette has both. By default your world follows the phone's dark mode; Settings can keep
+5. **Day and night.** Every palette has both. By default your world follows the phone's dark mode; You can keep
    it always by day or always at night. The market reads the same under the moon: high and bright with northern
    lights on a good day, low behind the fog on a bad one.
-6. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
-   6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
-   screens that support widgets.
+6. **Widgets that stand on any wallpaper.** *Token* is a sticker: a token's symbol, its day and its price, in one of six
+   shapes and six colors. Your signature picks the first one; add as many as you like, each with its own token, and
+   hold one on the home screen to change it. *Why* says the reason in a sentence ("MON rose 6.2% today") and draws the
+   token's week in squares, CoinGecko's 56 points, with the last 24 hours in color. When a token falls, the color
+   drains. Tap a sticker and the app opens on that token; tap *Why* and it opens the explanation. Both carry
+   CoinGecko's attribution.
 7. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
    proves on chain that the world's seed came from your signature, and keeps today's reading as its first day;
    then "on Solana" shows next to your seal. Every **Keep today** after that adds a dated day. Unchart pays the
@@ -227,7 +231,8 @@ and the way Google's own Pixel wallpapers work:
   (`PowerManager` thermal status);
 - it fetches the market when it becomes visible, at most every 15 minutes (every hour when it stays still), sharing
   one request with the app and the widgets; offline, the wait between tries doubles up to 30 minutes; the 30-minute
-  widget worker runs only while a widget is placed and the battery isn't low, and paints only the widgets placed;
+  widget worker runs only while a widget is placed and the battery isn't low, and reads every token on the home screen
+  in one request; widgets are drawn on a plain canvas, without the GPU, and only the ones placed;
 - the wallet's .skr name and Genesis Token are read again after 6 hours, not every time the app opens;
 - each world is painted once, off the main thread and in small bands, into an image on the GPU that the app, the
   wallpaper and its preview share (they run in the same process): going home from the app paints nothing, and coming
@@ -250,7 +255,7 @@ Measured there with `dumpsys gfxinfo framestats` and `atrace`:
 | Slowest frame coming back to the app | 154 ms | 37 to 55 ms |
 | Frames drawn at rest, app and wallpaper | 0 | 0 |
 
-Ten minutes on the home screen, screen on, with the wallpaper and both widgets in view, took 10 ms of processor time
+Ten minutes on the home screen, screen on, with the wallpaper and three widgets in view, took 10 ms of processor time
 (`/proc/<pid>/stat`, Android 16 emulator).
 
 A tap on a token becomes its world in about 1 s, 0.85 of it the animation, drawn at the screen's own 120 Hz with one
