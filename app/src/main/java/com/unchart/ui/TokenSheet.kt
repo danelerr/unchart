@@ -47,6 +47,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
+import com.unchart.market.MarketWeather
 import com.unchart.market.RAIL_TOKENS
 
 /** Glass sheet: whose market paints your weather. */
@@ -76,15 +77,17 @@ internal fun TokenSheet(
                 if (state.search.isBlank()) GlassChip(if (editing) "Done" else "Edit", sheetBackdrop, { editing = !editing }, dark = dark,
                     onClickLabel = if (editing) "Stop editing your list" else "Edit your list")
             }
+            val since = state.tokens.filter { MarketWeather.isStale(it) }.minByOrNull { it.updatedAt }?.takeIf { state.past }
             Text(
-                "Its market sets your weather. The first number is the 24-hour change.",
+                if (since == null) "Its market sets your weather. The first number is the 24-hour change."
+                else "${if (state.connected) "CoinGecko can't be reached" else "You're offline"}: these are the numbers last read, from ${MarketWeather.time(since)}.",
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, color = fg.copy(alpha = 0.8f)),
             )
             SearchField(state.search, fg, onSearch)
         }
         if (state.search.isNotBlank()) {
-            SearchResults(state, fg, onChooseSearched, onAdd, sheetBackdrop, dark)
+            SearchResults(state, fg, onChooseSearched, onAdd, { onSearch(state.search) }, sheetBackdrop, dark)
             Credit(fg)
             return@GlassSheet
         }
@@ -211,12 +214,17 @@ internal fun SearchResults(
     fg: Color,
     onChoose: (com.unchart.market.SearchHit) -> Unit,
     onAdd: (com.unchart.market.SearchHit) -> Unit,
+    onRetry: () -> Unit,
     backdrop: Backdrop,
     dark: Boolean,
 ) {
     Column(Modifier.padding(horizontal = 14.dp)) {
         when {
             state.searching && state.results.isEmpty() -> Body("Searching CoinGecko…", fg)
+            state.searchError -> {
+                Body("Couldn’t reach CoinGecko to search for “${state.search}”. Check your connection.", fg)
+                GlassChip("Retry", backdrop, onRetry, dark = dark)
+            }
             state.results.isEmpty() -> Body("Nothing called “${state.search}” on CoinGecko.", fg)
         }
         state.results.forEach { hit ->

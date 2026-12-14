@@ -24,6 +24,9 @@ object CoinImages {
         return runCatching { decoded(file.readBytes(), px) }.onFailure { file.delete() }.getOrNull() // Damaged: read again.
     }
 
+    /** Reads the symbols the phone doesn't have yet, so they are there without a connection, seen before or not. */
+    fun keep(context: Context, urls: List<String>) = urls.forEach { if (!file(context, it).exists()) runCatching { load(context, it, 96) } }
+
     /** At most [px] pixels a side. It reads the disk and maybe the network: call it off the main thread. */
     fun load(context: Context, url: String, px: Int): Bitmap {
         kept(context, url, px)?.let { return it }

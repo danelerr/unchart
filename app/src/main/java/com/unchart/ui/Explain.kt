@@ -263,6 +263,11 @@ fun ExplainOverlay(
                         coin?.let { MarketWeather.why(it, night) } ?: "A sample world. Follow a token and its market sets the weather.",
                         style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
                     )
+                    if (coin != null && state.past) Text(
+                        "${if (state.connected) "The market can't be read right now" else "You're offline"}: this was the weather on ${MarketWeather.time(coin)}.",
+                        Modifier.padding(top = 6.dp),
+                        style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 17.sp, color = Paper),
+                    )
                     // What each number on the painting is, in one line: the sentence above already says what they mean.
                     Text(
                         listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),

@@ -90,6 +90,7 @@ fun WorldScreen(
     onPaint: () -> Unit,
     onPreview: (Double?) -> Unit,
     onRefresh: () -> Unit,
+    onReadDays: () -> Unit,
     onStorySkip: () -> Unit,
     onHowItWorks: () -> Unit,
     onSearch: (String) -> Unit,
@@ -228,7 +229,7 @@ fun WorldScreen(
                 }
                 Presence(if (state.tab == Tab.Days) Unit else null) { _, progress ->
                     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).entering({ progress() * shown() })) {
-                        DaysPage(state, said, signed, shaded, onDay, onAskFreeze, onPaint = { account = true })
+                        DaysPage(state, said, signed, shaded, onDay, onAskFreeze, onPaint = { account = true }, onRead = onReadDays)
                     }
                 }
                 Tabs(state.tab, dna, shaded, Modifier.align(Alignment.BottomCenter).widthIn(max = 300.dp).fillMaxWidth().entering(shown), onTab)
@@ -251,7 +252,7 @@ fun WorldScreen(
                 onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched, onAdd = onAddToken, onRemove = onRemoveToken, onMove = onMoveToken)
         }
         Presence(if (state.askingFreeze) Unit else null) { _, progress ->
-            FreezeSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onFreeze, onCancelFreeze)
+            FreezeSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onFreeze, onRefresh, onCancelFreeze)
         }
         Presence(state.frozen) { frozen, progress ->
             FrozenCard(frozen, state.seeker?.domain, backdrop, sheetBackdrop, dark, fg, progress, onOpenUrl = { onOpenUrl(frozen.explorerUrl) }, onClose = onCloseFrozen)

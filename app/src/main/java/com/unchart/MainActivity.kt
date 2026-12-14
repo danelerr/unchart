@@ -10,10 +10,16 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
+import com.unchart.market.connection
+import com.unchart.ui.LocalConnected
 import com.unchart.ui.WelcomeScreen
 import com.unchart.ui.WorldScreen
 import com.unchart.ui.theme.UnchartTheme
@@ -21,6 +27,7 @@ import com.unchart.wallpaper.UnchartWallpaperService
 import com.unchart.widget.MarketWorker
 import com.unchart.world.PaintedWorlds
 import android.widget.Toast
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -97,12 +104,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MarketWorker.schedule(this)
+        // Only while the app is on screen: https://developer.android.com/topic/libraries/architecture/coroutines#restart
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { connection(this@MainActivity).collect(viewModel::connected) } }
         // Not when it comes back from Recents, which brings the old intent again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openFrom(intent)
 
         setContent {
-            UnchartTheme {
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            UnchartTheme { CompositionLocalProvider(LocalConnected provides state.connected) {
 
                 // The last world shown: after signing out it stays painted while the welcome comes in over it.
                 val lastWorld = remember { arrayOf(state) }
@@ -154,7 +163,8 @@ class MainActivity : ComponentActivity() {
                             onCloseSticker = viewModel::closeSticker,
                             onPaint = { paintOrExplain() },
                             onPreview = viewModel::preview,
-                            onRefresh = { viewModel.refreshMarket(force = true) },
+                            onRefresh = viewModel::refresh,
+                            onReadDays = viewModel::readDays,
                             onStorySkip = viewModel::skipStory,
                             onHowItWorks = viewModel::startStory,
                             onSearch = viewModel::searchTokens,
@@ -178,7 +188,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 SeekerConnectDialogs(viewModel.dialogs)
-            }
+            } }
         }
     }
 }

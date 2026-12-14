@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,12 +39,16 @@ private val icons = object : LruCache<String, ImageBitmap>(2 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
+/** Whether the phone reaches the internet: an icon that couldn't be read is asked for again when it does. */
+internal val LocalConnected = staticCompositionLocalOf { true }
+
 /** A coin's icon as CoinGecko serves it. [name] lends its first letter until the icon arrives. */
 @Composable
 fun CoinIcon(url: String?, size: Dp = 22.dp, name: String? = null, color: Color = Color.Unspecified) {
     val context = LocalContext.current.applicationContext
+    val connected = LocalConnected.current
     key(url) {
-        val bitmap by produceState(initialValue = url?.let { icons.get(it) }, url) {
+        val bitmap by produceState(initialValue = url?.let { icons.get(it) }, url, connected) {
             if (url == null || value != null) return@produceState
             value = withContext(Dispatchers.IO) { runCatching { CoinImages.load(context, url, ICON_PX).asImageBitmap() }.getOrNull() }?.also { icons.put(url, it) }
         }

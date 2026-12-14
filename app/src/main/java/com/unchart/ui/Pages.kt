@@ -121,7 +121,15 @@ internal fun ColumnScope.TodayPage(
     // glass is always a tool (share, why, more tokens), and they share the same edge.
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).clickable(enabled = coin != null, role = Role.Button, onClickLabel = "Why am I seeing this?", onClick = onWhy).padding(start = 8.dp)) {
-            Text(coin?.let(MarketWeather::because) ?: if (state.refreshing) "The market sets the weather." else "The market sets the weather, and it can't be reached yet.", style = onLand(16, 22))
+            Text(
+                if (coin == null) when {
+                    state.refreshing -> "The market sets the weather."
+                    state.connected -> "The market sets the weather, and it can't be reached yet."
+                    else -> "The market sets the weather. It comes by itself when you're back online."
+                } else if (!state.past) MarketWeather.because(coin)
+                else (if (state.connected) "Last read: " else "Offline. Last read: ") + MarketWeather.because(coin),
+                style = onLand(16, 22),
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Powered by CoinGecko API" + coin?.let { " · " + MarketWeather.time(it) }.orEmpty(), Modifier.padding(vertical = 3.dp), style = onLand(12, 16))
                 if (state.offline || coin == null || MarketWeather.isStale(coin)) {
@@ -157,7 +165,7 @@ internal fun ColumnScope.TodayPage(
  * its weather.
  */
 @Composable
-internal fun ColumnScope.DaysPage(state: UiState, said: Scene, signed: Boolean, backdrop: Backdrop, onDay: (Day) -> Unit, onKeep: () -> Unit, onPaint: () -> Unit) {
+internal fun ColumnScope.DaysPage(state: UiState, said: Scene, signed: Boolean, backdrop: Backdrop, onDay: (Day) -> Unit, onKeep: () -> Unit, onPaint: () -> Unit, onRead: () -> Unit) {
     val dark = true
     if (!signed) {
         Text("Days worth keeping", Modifier.padding(horizontal = 8.dp), style = onLand(34, 40, display = true))
@@ -167,17 +175,21 @@ internal fun ColumnScope.DaysPage(state: UiState, said: Scene, signed: Boolean, 
         return
     }
     val day = said.day
+    // Without the chain there is no telling whether there are days. The ones this phone has seen are always here.
+    val unread = state.days.isEmpty() && (!state.connected || (state.daysUnread && !state.readingDays))
     Text(
-        if (day != null) "${dateOf(day)}, ${day.mood.label.lowercase()}" else if (state.readingDays) "Reading your days…" else "No days yet",
+        if (day != null) "${dateOf(day)}, ${day.mood.label.lowercase()}" else if (unread) "Can't reach Solana" else if (state.readingDays) "Reading your days…" else "No days yet",
         Modifier.padding(horizontal = 8.dp), style = onLand(36, 42, display = true),
     )
     Text(
         if (day != null) "${nameOf(day.coinId, state)} ${movedIn(day)} in 24 hours. It was at ${MarketWeather.price(day.price)}."
+        else if (unread) if (state.connected) "The days you kept are safe there." else "You're offline. The days you kept are safe there, and they come by themselves when you're back."
         else if (state.readingDays) "They live on Solana, not on this phone."
         else "Keep today, and your world can come back to it from any phone.",
         Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = onLand(16, 22),
     )
-    Text(if (day != null) "Kept on Solana  ·  price from CoinGecko" else "", Modifier.padding(horizontal = 8.dp).padding(bottom = 12.dp), style = onLand(12, 16))
+    if (day == null && unread && state.connected) OnLandLink("Retry", "Read your days again", onRead)
+    else Text(if (day != null) "Kept on Solana  ·  price from CoinGecko" else "", Modifier.padding(horizontal = 8.dp).padding(bottom = 12.dp), style = onLand(12, 16))
     val scroll = rememberScrollState()
     // The latest days are the ones at hand.
     LaunchedEffect(state.days.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }

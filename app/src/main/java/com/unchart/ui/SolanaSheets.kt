@@ -29,8 +29,12 @@ internal fun FreezeSheet(
     fg: Color,
     progress: () -> Float,
     onFreeze: () -> Unit,
+    onRefresh: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    // What is kept is today's reading, so it needs one: with an old one there is nothing to sign yet.
+    val coin = state.coin
+    val fresh = coin != null && !state.offline && !MarketWeather.isStale(coin)
     GlassSheet(backdrop, dark, progress, closeLabel = "Not now", onClose = onCancel, sheetBackdrop = sheetBackdrop) { sheetBackdrop ->
             Text(if (state.registered) "Keep today on Solana" else "Register your world on Solana", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, lineHeight = 34.sp, color = fg))
             Text(
@@ -45,7 +49,18 @@ internal fun FreezeSheet(
                 style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg.copy(alpha = 0.78f)),
             )
             Credit(fg, state.coin)
-            GlassButton(text = if (state.registered) "Keep today" else "Register", backdrop = sheetBackdrop, onClick = onFreeze, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark)
+            val missing = when {
+                fresh || state.refreshing -> null
+                !state.connected -> "You're offline. This needs the market and Solana: it will be ready when you're back."
+                state.offline || coin == null -> "The market can't be read right now, and that is what gets written down."
+                else -> "CoinGecko's last price for ${coin.symbol} is from ${MarketWeather.time(coin)}. Writing today down needs a newer one."
+            }
+            if (missing != null) Body(missing, fg)
+            GlassButton(
+                text = if (fresh || !state.connected) if (state.registered) "Keep today" else "Register" else if (state.refreshing) "Reading the market…" else "Read the market again",
+                backdrop = sheetBackdrop, onClick = if (fresh) onFreeze else onRefresh, modifier = Modifier.padding(top = 16.dp), height = 54.dp, dark = dark,
+                enabled = fresh || (state.connected && !state.refreshing),
+            )
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) { GlassChip("Not now", sheetBackdrop, onCancel, dark = dark) }
     }
 }

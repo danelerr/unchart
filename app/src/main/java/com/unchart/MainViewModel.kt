@@ -21,6 +21,7 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
+import com.unchart.market.hasNetwork
 import com.unchart.market.readingsInOrder
 import com.unchart.market.CoinImages
 import com.unchart.widget.Sticker
@@ -48,6 +49,8 @@ data class UiState(
     val day: Day? = null,
     /** Reading the days from the chain for the first time. */
     val readingDays: Boolean = false,
+    /** The chain couldn't be read: no days here doesn't mean there are none. */
+    val daysUnread: Boolean = false,
     /** The sheet that shares today's world. */
     val sharing: Boolean = false,
     /** The token sticker being made for the home screen. */
@@ -64,7 +67,10 @@ data class UiState(
     val choosingToken: Boolean = false,
     val tokens: List<Coin> = emptyList(),
     val tokenError: Boolean = false,
+    /** The market couldn't be read the last time. */
     val offline: Boolean = false,
+    /** The phone reaches the internet (see [com.unchart.market.connection]). */
+    val connected: Boolean = true,
     val refreshing: Boolean = false,
     /** The last moment frozen on Solana, shown until the user goes back to their world. */
     val frozen: Frozen? = null,
@@ -88,6 +94,8 @@ data class UiState(
     val search: String = "",
     val results: List<com.unchart.market.SearchHit> = emptyList(),
     val searching: Boolean = false,
+    /** CoinGecko couldn't be asked: no results doesn't mean the token isn't there. */
+    val searchError: Boolean = false,
     /** Day or night for the paintings (see [com.unchart.world.Theme]). */
     val theme: com.unchart.world.Theme = com.unchart.world.Theme.System,
     /** The settings sheet is open. */
@@ -96,7 +104,10 @@ data class UiState(
     val myTokens: List<com.unchart.market.Token> = TOKENS,
     val busy: Boolean = false,
     val message: String? = null,
-)
+) {
+    /** What is on screen is the last weather read, not today's: the market couldn't be read since. */
+    val past: Boolean get() = (offline || !connected) && coin?.let { MarketWeather.isStale(it) } == true
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -143,9 +154,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Authorization alone does not prove a world was signed (the user can decline step two).
         viewModelScope.launch { runCatching { seekerConnect.restore() } }
         _uiState.value.address?.let(::loadSeeker)
-        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens, days = store.days) }
+        _uiState.update { it.copy(coin = store.coin, seeker = store.seeker, registered = store.registered, theme = store.theme, myTokens = store.myTokens, days = store.days,
+            // As they were last read: the row of tokens is whole at once, also without a connection.
+            tokens = read(store.readings)) }
         readTokens()
         refreshMarket()
+    }
+
+    /** The phone reaches the internet again, or no longer. When it does, what couldn't be read is read by itself. */
+    fun connected(now: Boolean) {
+        val back = now && !_uiState.value.connected
+        _uiState.update { it.copy(connected = now) }
+        if (!back) return
+        // A read that set out with no connection would only run out its time.
+        tokenJob?.cancel()
+        marketJob?.cancel()
+        _uiState.update { it.copy(refreshing = false) }
+        readTokens()
+        if (store.coin?.let { System.currentTimeMillis() - it.fetchedAt in 0 until MARKET_TTL_MS } != true) refreshMarket(force = true)
+        val state = _uiState.value
+        if (state.address != null) {
+            loadSeeker(state.address)
+            if (!state.registered) recoverRegistration(state.address)
+        }
+        if (state.tab == Tab.Days) readDays()
+        if (state.searchError) searchTokens(state.search)
+    }
+
+    /** A tap on Refresh: it always tries, and it says so when it can't. */
+    fun refresh() {
+        readTokens()
+        refreshMarket(force = true, asked = true)
     }
 
     private fun loadSeeker(address: String) {
@@ -166,7 +205,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** The reading of the token followed. If the whole list is being read (see [readTokens]), it comes from there: one request. */
-    fun refreshMarket(force: Boolean = false) {
+    fun refreshMarket(force: Boolean = false, asked: Boolean = false) {
         if (marketJob?.isActive == true) return
         val last = store.coin
         if (!force && last != null && last.id == store.coinId && System.currentTimeMillis() - last.fetchedAt in 0 until MARKET_TTL_MS) {
@@ -178,30 +217,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val requested = store.coinId
             val list = tokenJob?.takeIf { it.isActive }
             // Only a tap on Refresh skips the wait between tries; coming back to the app while offline respects it.
-            val coin = if (list != null) list.await().find { it.id == requested } else MarketClient.current(store, MARKET_TTL_MS, force)
+            val coin = if (list != null) list.await().find { it.id == requested } else if (hasNetwork(getApplication())) MarketClient.current(store, MARKET_TTL_MS, force) else null
             if (coin != null && store.accept(coin)) {
                 _uiState.update { it.copy(coin = coin, offline = false, refreshing = false) }
                 widgetsChanged = true
             } else {
-                _uiState.update { it.copy(offline = requested == store.coinId, refreshing = false) }
+                _uiState.update {
+                    val failed = requested == store.coinId
+                    it.copy(offline = failed, refreshing = false, message = if (!failed || !asked) it.message
+                        else if (it.connected) "CoinGecko can't be reached right now. Try again in a moment."
+                        else "You're offline. It will refresh by itself when you're back.")
+                }
             }
         }
     }
 
     /**
-     * Readings for the tokens on the main screen, so a tap changes the world at once. Read when the app opens and at
-     * most every few minutes; the token followed has its own, fresher reading (see [refreshMarket]).
+     * Readings for the person's tokens, so a tap changes the world at once. Read when the app opens and at most every
+     * few minutes; the token followed has its own, fresher reading (see [refreshMarket]). What was read before stays.
      */
-    fun readTokens() {
+    fun readTokens(ttl: Long = TOKENS_TTL_MS) {
         val ids = pickerIds()
         val tokens = _uiState.value.tokens
-        val recent = tokens.map { it.id }.containsAll(ids) && System.currentTimeMillis() - tokens.minOf { it.fetchedAt } in 0 until TOKENS_TTL_MS
+        val recent = tokens.map { it.id }.containsAll(ids) && System.currentTimeMillis() - tokens.minOf { it.fetchedAt } in 0 until ttl
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.async {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             store.keepReadings(readings)
             if (readings.isNotEmpty()) widgetsChanged = true
-            _uiState.update { it.copy(tokens = read(it.tokens, readings)) }
+            viewModelScope.launch(Dispatchers.IO) { CoinImages.keep(getApplication(), readings.mapNotNull { it.image }) }
+            _uiState.update { state -> read(state.tokens, readings).let { state.copy(tokens = it, tokenError = it.isEmpty()) } }
             readings
         }
     }
@@ -217,7 +262,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         chooseJob = viewModelScope.launch {
             val coin = attempt { MarketClient.fetch(listOf(id)) }?.firstOrNull()
-            if (coin != null) follow(coin) else _uiState.update { it.copy(message = "Couldn't read that token. Check your connection.") }
+            if (coin != null) follow(coin) else tell(UNREACHABLE)
         }
     }
 
@@ -231,7 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var daysJob: Job? = null
 
-    private fun readDays() {
+    fun readDays() {
         val address = _uiState.value.address ?: return
         if (_uiState.value.demoIndex != null || daysJob?.isActive == true) return
         daysJob = viewModelScope.launch {
@@ -239,9 +284,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val days = FreezeClient.days(address)
             if (_uiState.value.address != address) return@launch
             if (days != null) store.days = days
+            // The first day is the registration, which may have been made on another phone.
+            if (!days.isNullOrEmpty()) store.registered = true
             _uiState.update { state ->
                 val list = days ?: state.days
-                state.copy(days = list, readingDays = false, day = if (state.tab == Tab.Days) state.day ?: list.lastOrNull() else null)
+                state.copy(days = list, readingDays = false, daysUnread = days == null, registered = store.registered, day = if (state.tab == Tab.Days) state.day ?: list.lastOrNull() else null)
             }
         }
     }
@@ -318,6 +365,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(myTokens = list, message = null) }
         viewModelScope.launch {
             val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull() ?: return@launch
+            store.keepReadings(listOf(coin))
             _uiState.update { it.copy(tokens = read(it.tokens, listOf(coin))) }
         }
     }
@@ -343,20 +391,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTokens() {
         chooseJob?.cancel()
-        val ids = pickerIds()
-        // What was read before stays on screen while it is read again.
-        val cached = read(_uiState.value.tokens)
-        val recent = cached.size == ids.size && System.currentTimeMillis() - cached.minOf { it.fetchedAt } in 0 until MARKET_TTL_MS
-        _uiState.update { it.copy(choosingToken = true, tokens = cached, tokenError = false, search = "", results = emptyList()) }
-        if (recent || tokenJob?.isActive == true) return
-        tokenJob = viewModelScope.async {
-            val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
-            _uiState.update { state ->
-                if (readings.isEmpty()) state.copy(tokenError = state.tokens.isEmpty())
-                else state.copy(tokens = read(state.tokens, readings), tokenError = false)
-            }
-            readings
-        }
+        _uiState.update { it.copy(choosingToken = true, tokens = read(it.tokens), tokenError = false, search = "", results = emptyList(), searchError = false) }
+        readTokens(MARKET_TTL_MS)
     }
 
     private var searchJob: Job? = null
@@ -367,7 +403,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * cancelled search stays silent: only the latest query can show results or an error.
      */
     fun searchTokens(query: String) {
-        _uiState.update { it.copy(search = query, searching = query.isNotBlank()) }
+        _uiState.update { it.copy(search = query, searching = query.isNotBlank(), searchError = false) }
         searchJob?.cancel()
         if (query.isBlank()) {
             _uiState.update { it.copy(results = emptyList(), searching = false) }
@@ -376,7 +412,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchJob = viewModelScope.launch {
             kotlinx.coroutines.delay(300)
             val hits = attempt { MarketClient.search(query) }
-            _uiState.update { it.copy(results = hits.orEmpty(), searching = false, tokenError = hits == null) }
+            _uiState.update { it.copy(results = hits.orEmpty(), searching = false, searchError = hits == null) }
         }
     }
 
@@ -388,11 +424,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         chooseJob?.cancel()
         chooseJob = viewModelScope.launch {
             _uiState.update { it.copy(searching = true) }
-            val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull()
+            val answer = attempt { MarketClient.fetch(listOf(hit.id)) }
+            val coin = answer?.firstOrNull()
             if (coin == null) {
-                _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
+                _uiState.update { it.copy(searching = false, message = if (answer == null) UNREACHABLE else "CoinGecko has no market data for ${hit.symbol} yet.") }
                 return@launch
             }
+            store.keepReadings(listOf(coin))
             _uiState.update { it.copy(searching = false) }
             // Following a token found with search also keeps it in the list, if there's room.
             val mine = store.myTokens
@@ -480,7 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val coin = state.coin ?: return@launch
         if (state.freezing) return@launch
         if (MarketWeather.isStale(coin) || state.offline) {
-            _uiState.update { it.copy(askingFreeze = false, message = "The market can't be read right now, so there is nothing to keep yet. Try again in a moment.") }
+            refresh()
             return@launch
         }
         val signature = store.signature
@@ -489,9 +527,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return@launch
         }
         _uiState.update { it.copy(freezing = true, askingFreeze = false, message = null) }
+        var signed = false
         try {
             val frozen = FreezeClient.freeze(address, signature, coin, MarketWeather.mood(coin)) { tx ->
-                seekerConnect.signTransactions(host, listOf(tx)).single()
+                seekerConnect.signTransactions(host, listOf(tx)).single().also { signed = true }
             }
             store.registered = true
             // Shown at once; the next time Days opens it is read from the chain, with Solana's time.
@@ -504,7 +543,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            _uiState.update { it.copy(message = "Couldn’t confirm on devnet. Check your wallet history before retrying.") }
+            _uiState.update { it.copy(message = if (signed) "Solana didn't confirm it in time. Look in Days before trying again: it may be there." else "Couldn't reach Solana, so nothing was signed. Try again in a moment.") }
         } finally {
             _uiState.update { it.copy(freezing = false) }
         }
@@ -552,7 +591,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Asks to keep today (the first time, to register the world). What is kept is always a fresh reading. */
     fun askFreeze() {
         _uiState.update { it.copy(askingFreeze = true, message = null) }
-        if (_uiState.value.offline || _uiState.value.coin?.let { MarketWeather.isStale(it) } == true) refreshMarket(force = true)
+        val state = _uiState.value
+        if (state.offline || !state.connected || state.coin?.let { MarketWeather.isStale(it) } != false) refreshMarket(force = true)
     }
 
     fun cancelFreeze() = _uiState.update { it.copy(askingFreeze = false) }
@@ -593,7 +633,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tokenJob?.cancel()
         seekerFor = null
         store.clear()
-        _uiState.update { UiState(theme = store.theme, myTokens = store.myTokens) }
+        // The market isn't the wallet's: what was read of it stays.
+        store.reading(null)?.let { store.accept(it) }
+        _uiState.update { UiState(coin = store.coin, tokens = read(store.readings), theme = store.theme, myTokens = store.myTokens, connected = it.connected) }
         widgetsChanged = true
         readTokens()
         refreshMarket(force = true)
@@ -618,5 +660,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val MARKET_TTL_MS = 60_000L
         const val TOKENS_TTL_MS = 5 * 60_000L
+        const val UNREACHABLE = "Couldn't reach CoinGecko. Check your connection."
     }
 }
