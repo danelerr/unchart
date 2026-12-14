@@ -270,7 +270,7 @@ fun ExplainOverlay(
                         style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
                     )
                     if (night) Text(
-                        if (state.theme == Theme.Night) "It's night because you chose it in Settings." else "It's night because your phone is in dark mode.",
+                        if (state.theme == Theme.Night) "It's night because you chose it in You." else "It's night because your phone is in dark mode.",
                         Modifier.padding(top = 2.dp),
                         style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
                     )
