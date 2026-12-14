@@ -232,14 +232,18 @@ and the way Google's own Pixel wallpapers work:
 - each world is painted once, off the main thread and in small bands, into an image on the GPU that the app, the
   wallpaper and its preview share (they run in the same process): going home from the app paints nothing, and coming
   back shows the world at once;
-- every animation and the rain are drawn over that image, never by painting the watercolor again, and the glass panels
-  are laid behind their content, so a slider moving on one draws the slider and not the panel.
+- the watercolor's noise is a texture made once, not four hashes at every step of every pixel: a whole world takes 29 ms
+  of GPU on a POCO X3 NFC instead of 198;
+- every animation and the rain are drawn over that image, never by painting the watercolor again, and a piece of glass is
+  made again only when what it refracts changes, not while a panel opens or a slider moves on it;
+- leaving the app stops its work and frees every painting but the one on the wallpaper.
 
 Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, normal thermal state): following another token, 119
 frames, 1.7 % late; going to Days, 121 frames, 4 % late; opening You for the first time, when it paints the widgets'
-previews, 119 frames, 13 % late (3 % after that). On a POCO X3 NFC (Adreno 618, a 2020 mid-range phone), from
-the tap to the new world takes about 1.2 s; while the change sweeps across the screen a new frame is shown every 8.3 ms,
-the screen's own 120 Hz (worst frame 9 to 25 ms over five tokens). At rest, the app and the wallpaper draw no frames, and a test keeps it that way
+previews, 119 frames, 13 % late (3 % after that). On a POCO X3 NFC (Adreno 618, a 2020 mid-range phone), a tap on a token
+becomes its world in about 1 s, 0.85 of it the animation, drawn at the screen's own 120 Hz with one longer frame (20 to
+50 ms) as the words change. A panel is on screen 115 to 135 ms after the tap (130 to 175 just after installing, before
+Android compiles the app), with 2 to 3 % of its frames late. At rest, the app and the wallpaper draw no frames, and a test keeps it that way
 (`WorldStageTest.aScreenAtRestStaysAtRest`).
 
 ## Design
@@ -252,8 +256,8 @@ export their own glass, so the buttons inside refract the panel and not the raw 
 are adapted from Kyant0's [catalog](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0, license in
 [`licenses/`](licenses/AndroidLiquidGlass-LICENSE.txt)).
 
-The painting itself is drawn only when something changes (the weather, the token, day or night) and kept in an
-offscreen layer, so the glass refracts a stored image instead of recomputing the watercolor every frame. Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
+The painting itself is drawn only when something changes (the weather, the token, day or night) and kept as an
+image, so the glass refracts a stored image instead of recomputing the watercolor every frame. Type: Fraunces, Instrument Sans and IBM Plex Mono, bundled (SIL OFL). The icon is the
 symbol of the brand: the last point of a chart that became a sun over a watercolor brushstroke.
 
 ## Build and run
