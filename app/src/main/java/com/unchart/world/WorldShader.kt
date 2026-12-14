@@ -1,9 +1,41 @@
 package com.unchart.world
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+
+private const val HASH = """
+float hash12(float2 p) {
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+"""
+
+/** The noise every wash is made of: a square of [NOISE_SIDE] by [NOISE_SIDE] hashed numbers. */
+private const val NOISE_SHADER = """
+$HASH
+half4 main(float2 p) {
+    return half4(half3(hash12(floor(p))), 1.0);
+}
+"""
+private const val NOISE_SIDE = 1024
+
+/**
+ * Drawn once by the GPU and kept. The world shader reads it instead of computing four hashes at every step of every
+ * pixel, and the texture blends between them for free: the same worlds in 29 ms instead of 200 (POCO X3 NFC).
+ */
+private val noise: Bitmap by lazy {
+    val picture = android.graphics.Picture()
+    picture.beginRecording(NOISE_SIDE, NOISE_SIDE).drawPaint(Paint().apply { shader = RuntimeShader(NOISE_SHADER) })
+    picture.endRecording()
+    Bitmap.createBitmap(picture, NOISE_SIDE, NOISE_SIDE, Bitmap.Config.HARDWARE)
+}
 
 /**
  * The watercolor world, drawn by the GPU with AGSL (Android 13+):
@@ -45,6 +77,7 @@ uniform float uNight;
 uniform float uGenesis;
 uniform float uHorizonMix;
 uniform shader uHorizon;
+uniform shader uHashes;
 uniform float2 uNoise;
 layout(color) uniform half4 uSkyTop;
 layout(color) uniform half4 uSkyHorizon;
@@ -55,21 +88,12 @@ layout(color) uniform half4 uL3;
 layout(color) uniform half4 uSun;
 layout(color) uniform half4 uPaper;
 
-float hash12(float2 p) {
-    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-}
-
+$HASH
+// One read between four hashes (see noise): the texture does the blending.
 float vnoise(float2 p) {
     float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash12(i);
-    float b = hash12(i + float2(1.0, 0.0));
-    float c = hash12(i + float2(0.0, 1.0));
-    float d = hash12(i + float2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    float2 f = p - i;
+    return uHashes.eval(i + f * f * (3.0 - 2.0 * f) + 0.5).r;
 }
 
 float fbm4(float2 p) {
@@ -441,6 +465,8 @@ class WorldPainter {
     init {
         shader.setInputShader("uHorizon", pixels(IntArray(1) { android.graphics.Color.rgb(128, 128, 128) }, 1, smooth = true))
         shader.setInputShader("uSeal", pixels(IntArray(1) { android.graphics.Color.BLACK }, 1, smooth = false))
+        // Numbers, not colors: https://developer.android.com/reference/android/graphics/RuntimeShader#setInputBuffer(java.lang.String,%20android.graphics.BitmapShader)
+        shader.setInputBuffer("uHashes", BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
     }
 
     /** A tiny image the shader reads numbers from. Always a new one: a painting drawn before keeps its own. */
