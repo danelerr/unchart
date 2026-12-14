@@ -7,6 +7,7 @@ import com.unchart.SeedStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +92,7 @@ object MarketClient {
         val result = try {
             fromProxy(joined).filter(::valid).also { check(it.isNotEmpty()) }
         } catch (_: Exception) {
+            ensureActive() // Nobody is waiting anymore: don't ask twice.
             fromPublicApi(joined).filter(::valid)
         }
         result.filter { it.id in ids }
@@ -118,6 +120,7 @@ object MarketClient {
                     c.optInt("rank").takeIf { c.has("rank") && !c.isNull("rank") }, c.optString("thumb").takeIf { it.startsWith("https://") })
             }
         } else {
+            ensureActive()
             val coins = JSONObject(get("https://api.coingecko.com/api/v3/search?query=$q")).getJSONArray("coins")
             (0 until minOf(coins.length(), 12)).map { i ->
                 val c = coins.getJSONObject(i)
