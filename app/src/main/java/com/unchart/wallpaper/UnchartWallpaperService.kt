@@ -62,6 +62,7 @@ class UnchartWallpaperService : WallpaperService() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         engines.forEach { it.themeChanged() }
+        Widgets.refreshLater(this, 0)
     }
 
     /** Day or night for the painting: the app's setting, or the phone's dark mode. */

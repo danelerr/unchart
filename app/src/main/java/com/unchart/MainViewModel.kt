@@ -1,6 +1,7 @@
 package com.unchart
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,8 +22,12 @@ import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
 import com.unchart.market.readingsInOrder
+import com.unchart.market.CoinImages
+import com.unchart.widget.Sticker
+import com.unchart.widget.WidgetArt
 import com.unchart.widget.Widgets
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import com.unchart.world.WorldDna
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The three places of the app. */
 enum class Tab(val label: String) { Today("Today"), Days("Days"), You("You") }
@@ -44,6 +50,8 @@ data class UiState(
     val readingDays: Boolean = false,
     /** The sheet that shares today's world. */
     val sharing: Boolean = false,
+    /** The token sticker being made for the home screen. */
+    val sticker: Sticker? = null,
     val address: String? = null,
     val dna: WorldDna? = null,
     /** Set when the world comes from a demo seed instead of a signature. */
@@ -191,6 +199,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.async {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
+            store.keepReadings(readings)
+            widgetsChanged = true
             _uiState.update { it.copy(tokens = read(it.tokens, readings)) }
             readings
         }
@@ -239,6 +249,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun share() = _uiState.update { it.copy(sharing = true) }
 
     fun closeShare() = _uiState.update { it.copy(sharing = false) }
+
+    /** A sticker starts as the token followed, in the shape and color the signature picks. */
+    fun makeSticker() {
+        val dna = _uiState.value.dna ?: return
+        _uiState.update { it.copy(sticker = Sticker.of(dna).copy(coinId = store.coinId)) }
+    }
+
+    fun changeSticker(sticker: Sticker) = _uiState.update { it.copy(sticker = sticker) }
+
+    fun closeSticker() = _uiState.update { it.copy(sticker = null) }
+
+    /** Hands the sticker, or the Why widget when [sticker] is null, to the launcher, drawn as it will look. */
+    fun pin(sticker: Sticker?) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        closeSticker()
+        store.keepReadings(_uiState.value.tokens)
+        val coin = store.reading(sticker?.coinId)
+        val night = store.theme.night(app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+        val look = withContext(Dispatchers.IO) {
+            val logo = coin?.image?.let { runCatching { CoinImages.load(app, it, 192) }.getOrNull() }
+            if (sticker != null) WidgetArt(app).token(sticker, coin, logo, 440, 440, night) else WidgetArt(app).why(coin, logo, 960, 480, night)
+        }
+        if (!Widgets.pin(app, sticker, look)) tell("Long press your home screen, open Widgets and choose Unchart.")
+    }
+
+    /** Opened from a widget: its token's world, or why the screen looks the way it does. */
+    fun openFrom(token: String?, why: Boolean) {
+        val state = _uiState.value
+        if (state.dna == null || state.justPainted || (token == null && !why)) return
+        _uiState.update { it.copy(choosingToken = false, sharing = false, showingSettings = false, showingWorld = false, sticker = null) }
+        openTab(Tab.Today)
+        if (token != null && token != store.coinId) chooseToken(token)
+        if (why) startStory()
+    }
 
     fun tell(message: String?) = _uiState.update { it.copy(message = message) }
 

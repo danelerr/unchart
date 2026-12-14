@@ -54,6 +54,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
+import com.unchart.market.railOf
+import com.unchart.widget.Sticker
 import com.unchart.world.PaintedWorlds
 import com.unchart.world.Picture
 import com.unchart.world.WorldDna
@@ -80,7 +82,11 @@ fun WorldScreen(
     onCancelFreeze: () -> Unit,
     onCloseFrozen: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onAddWidget: (Boolean) -> Unit,
+    onWhyWidget: () -> Unit,
+    onMakeSticker: () -> Unit,
+    onSticker: (Sticker) -> Unit,
+    onPlaceSticker: () -> Unit,
+    onCloseSticker: () -> Unit,
     onPaint: () -> Unit,
     onPreview: (Double?) -> Unit,
     onRefresh: () -> Unit,
@@ -142,9 +148,10 @@ fun WorldScreen(
     val sheetBackdrop = rememberLayerBackdrop()
     var account by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(false) }
-    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || account || clean || state.showingWorld || state.showingSettings || state.sharing || state.tab != Tab.Today) {
+    BackHandler(state.showingGuide || state.choosingToken || state.askingFreeze || state.frozen != null || account || clean || state.showingWorld || state.showingSettings || state.sharing || state.sticker != null || state.tab != Tab.Today) {
         when {
             state.sharing -> onCloseShare()
+            state.sticker != null -> onCloseSticker()
             state.showingSettings -> onCloseSettings()
             state.showingWorld -> onCloseWorld()
             state.choosingToken -> onCloseTokens()
@@ -166,7 +173,7 @@ fun WorldScreen(
     val controls = !clean && !state.showingGuide && !state.justPainted
     // The land darkens softly, in its own color, under the tabs and (in Today and Days) under the words written on it.
     // A sheet covers them all, and its glass looks best over the painting as it is.
-    val sheet = account || state.showingWorld || state.choosingToken || state.askingFreeze || state.frozen != null || state.walletHint != null || state.showingSettings || state.sharing
+    val sheet = account || state.showingWorld || state.choosingToken || state.askingFreeze || state.frozen != null || state.walletHint != null || state.showingSettings || state.sharing || state.sticker != null
     val strip = animateFloatAsState(if (controls && !sheet) 1f else 0f, tween(350), label = "strip")
     val shade = animateFloatAsState(if (controls && !sheet && state.tab != Tab.You) 1f else 0f, tween(350), label = "shade")
     val land = animateColorAsState(
@@ -211,7 +218,7 @@ fun WorldScreen(
                 }
                 Presence(if (state.tab == Tab.You) Unit else null) { _, progress ->
                     YouPage(state, said, signed, wallpaperSet, backdrop, { progress() * shown() }, Modifier.align(Alignment.BottomCenter).padding(top = 56.dp, bottom = 74.dp),
-                        onPaint = { account = true }, onRegister = onAskFreeze, onWidget = onAddWidget, onSetWallpaper = onSetWallpaper, onTheme = onTheme,
+                        onPaint = { account = true }, onRegister = onAskFreeze, onSticker = onMakeSticker, onWhy = onWhyWidget, onSetWallpaper = onSetWallpaper, onTheme = onTheme,
                         onWorld = onShowWorld, onNextSample = onNextDemo, onSwitchWallet = onSwitchWallet, onAbout = onShowSettings, onSignOut = onSignOut)
                 }
                 Presence(if (state.tab == Tab.Today) Unit else null) { _, progress ->
@@ -265,6 +272,10 @@ fun WorldScreen(
         }
         Presence(if (state.sharing) Unit else null) { _, progress ->
             ShareSheet(state, said, signed, backdrop, sheetBackdrop, progress, onTell, onCloseShare)
+        }
+        Presence(state.sticker) { sticker, progress ->
+            StickerSheet(sticker, railOf(state.myTokens.map { it.id }, sticker.coinId), { id -> state.tokens.find { it.id == id } ?: state.coin?.takeIf { it.id == id } }, { nameOf(it, state) },
+                backdrop, sheetBackdrop, dark, progress, onSticker, onPlaceSticker, onCloseSticker)
         }
         Presence(state.message) { message, progress -> Notice(message, backdrop, dark, progress) { onTell(null) } }
         // Last, above everything: the signature becoming the seal and the world.

@@ -1,7 +1,6 @@
 package com.unchart
 
 import android.app.WallpaperManager
-import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -20,9 +19,7 @@ import com.unchart.ui.WorldScreen
 import com.unchart.ui.theme.UnchartTheme
 import com.unchart.wallpaper.UnchartWallpaperService
 import com.unchart.widget.MarketWorker
-import com.unchart.widget.WindowWidgetReceiver
 import com.unchart.world.PaintedWorlds
-import com.unchart.widget.SealWidgetReceiver
 import android.widget.Toast
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +37,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Asks the launcher to place a widget (the system shows its own confirmation). */
     /**
      * The wallet Android always opens, when more than one is installed: then it never asks which one to use.
      * Returns its name and package, or null when Android will ask (or only one wallet is installed).
@@ -67,18 +63,23 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", pkg, null)))
     }
 
-    private fun pinWidget(compact: Boolean) {
-        val manager = AppWidgetManager.getInstance(this)
-        val receiver = if (compact) SealWidgetReceiver::class.java else WindowWidgetReceiver::class.java
-        if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(ComponentName(this, receiver), null, null)) {
-            Toast.makeText(this, "Long press your home screen, open Widgets and choose Unchart.", Toast.LENGTH_LONG).show()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         viewModel.readTokens()
         viewModel.refreshMarket()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    /** A widget was tapped. */
+    private fun openFrom(intent: Intent) = viewModel.openFrom(intent.getStringExtra(OPEN_TOKEN), intent.getBooleanExtra(OPEN_WHY, false))
+
+    companion object {
+        const val OPEN_TOKEN = "token"
+        const val OPEN_WHY = "why"
     }
 
     override fun onStop() {
@@ -96,6 +97,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MarketWorker.schedule(this)
+        // Not when it comes back from Recents, which brings the old intent again.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openFrom(intent)
 
         setContent {
             UnchartTheme {
@@ -144,7 +147,11 @@ class MainActivity : ComponentActivity() {
                                     Toast.makeText(this, "Install a browser to open the explorer.", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onAddWidget = ::pinWidget,
+                            onWhyWidget = { viewModel.pin(null) },
+                            onMakeSticker = viewModel::makeSticker,
+                            onSticker = viewModel::changeSticker,
+                            onPlaceSticker = { viewModel.pin(state.sticker) },
+                            onCloseSticker = viewModel::closeSticker,
                             onPaint = { paintOrExplain() },
                             onPreview = viewModel::preview,
                             onRefresh = { viewModel.refreshMarket(force = true) },

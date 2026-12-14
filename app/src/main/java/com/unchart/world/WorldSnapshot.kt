@@ -5,8 +5,8 @@ import android.graphics.Paint
 import android.graphics.Picture
 
 /**
- * Renders a world to a still image, for widgets (Glance can't run shaders). The picture is played back on a
- * hardware bitmap, which is what RuntimeShader needs, then copied to a regular bitmap that RemoteViews can send.
+ * Renders a world to a small still image: a kept day, or a preview. The picture is played back on a hardware bitmap,
+ * which is what RuntimeShader needs, then copied to a regular one.
  * https://developer.android.com/reference/android/graphics/Bitmap#createBitmap(android.graphics.Picture,%20int,%20int,%20android.graphics.Bitmap.Config)
  */
 object WorldSnapshot {

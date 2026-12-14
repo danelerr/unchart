@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">Unchart</string>
     <string name="wallpaper_description">Your signature paints the world. The market sets its weather.</string>
-    <string name="widget_window_name">Window</string>
-    <string name="widget_window_description">Your world and today\'s weather, from a strip to a window.</string>
-    <string name="widget_seal_name">Seal</string>
-    <string name="widget_seal_description">Your world in a small circle, with the day\'s change.</string>
+    <string name="widget_token_name">Token</string>
+    <string name="widget_token_description">A token as a sticker: its symbol and its day, in the shape and color you choose.</string>
+    <string name="widget_why_name">Why</string>
+    <string name="widget_why_description">Why your screen looks like this today, and your token\'s week in squares.</string>
 </resources>

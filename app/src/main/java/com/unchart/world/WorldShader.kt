@@ -545,7 +545,7 @@ class WorldPainter {
 
 /**
  * The rain as its own thin layer over the painting, so moving it never repaints the watercolor (the world shader
- * keeps the same streaks, still, for the wallpaper and the widgets). The same streaks as the world shader's rain.
+ * keeps the same streaks, still, for small paintings). The same streaks as the world shader's rain.
  */
 const val RAIN_SHADER = """
 uniform float2 iResolution;

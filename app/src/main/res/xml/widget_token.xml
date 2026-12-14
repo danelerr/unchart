@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://developer.android.com/develop/ui/views/appwidgets#AppWidgetProviderInfo
+     Held on the home screen it can be changed; added from the launcher it needs no questions first:
+     https://developer.android.com/develop/ui/views/appwidgets/configuration#use-default -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.unchart.widget.StickerActivity"
+    android:description="@string/widget_token_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:maxResizeWidth="240dp"
+    android:maxResizeHeight="240dp"
+    android:minResizeWidth="48dp"
+    android:minResizeHeight="48dp"
+    android:previewImage="@drawable/widget_token_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

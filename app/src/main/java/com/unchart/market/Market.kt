@@ -29,7 +29,19 @@ data class Coin(
     val horizon: List<Float> = emptyList(),
     /** The coin's icon, from CoinGecko. */
     val image: String? = null,
-)
+) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("symbol", symbol).put("price", price).put("change1h", change1h).put("change24h", change24h)
+        .put("fetchedAt", fetchedAt).put("updatedAt", updatedAt).put("horizon", JSONArray(horizon)).put("image", image ?: JSONObject.NULL)
+        .apply { if (change7d.isFinite()) put("change7d", change7d) }
+
+    companion object {
+        fun parse(json: JSONObject) = Coin(
+            json.getString("id"), json.getString("symbol"), json.getDouble("price"), json.getDouble("change1h"), json.getDouble("change24h"),
+            json.getLong("fetchedAt"), json.optDouble("change7d", Double.NaN), json.getLong("updatedAt"),
+            json.getJSONArray("horizon").let { h -> List(h.length()) { h.getDouble(it).toFloat() } }, json.optString("image").takeIf { it.startsWith("https://") },
+        )
+    }
+}
 
 /** Tokens a user can pick to set the weather. Ids are CoinGecko coin ids. */
 data class Token(val id: String, val name: String)
@@ -237,7 +249,17 @@ object MarketWeather {
         return day + week + hour
     }
 
-    /** The reason, short, for widgets: "MON rose 6.2% in 24 hours". */
+    /** The shortest reason, for the Why widget: "MON rose 6.2% today". */
+    fun today(coin: Coin): String = when (mood(coin)) {
+        Mood.Bloom -> "${coin.symbol} rose ${percent(coin.change24h)} today"
+        Mood.Mist -> "${coin.symbol} fell ${percent(coin.change24h)} today"
+        Mood.Clear -> "${coin.symbol} barely moved today"
+    }
+
+    /** "Down 5.2% this week · ", or nothing when CoinGecko has no week for it. */
+    fun week(coin: Coin): String = if (!coin.change7d.isFinite()) "" else "${if (coin.change7d >= 0) "Up" else "Down"} ${percent(coin.change7d)} this week · "
+
+    /** The reason, short: "MON rose 6.2% in 24 hours". */
     fun because(coin: Coin): String = when (mood(coin)) {
         Mood.Bloom -> "${coin.symbol} rose ${percent(coin.change24h)} in 24 hours"
         Mood.Mist -> "${coin.symbol} fell ${percent(coin.change24h)} in 24 hours"

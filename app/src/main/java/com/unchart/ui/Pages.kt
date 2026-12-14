@@ -58,6 +58,7 @@ import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
 import com.unchart.market.railOf
 import com.unchart.world.Picture
+import com.unchart.widget.Sticker
 import com.unchart.world.Theme
 import com.unchart.world.WorldDna
 import java.time.Instant
@@ -221,7 +222,8 @@ internal fun YouPage(
     modifier: Modifier,
     onPaint: () -> Unit,
     onRegister: () -> Unit,
-    onWidget: (seal: Boolean) -> Unit,
+    onSticker: () -> Unit,
+    onWhy: () -> Unit,
     onSetWallpaper: () -> Unit,
     onTheme: (Theme) -> Unit,
     onWorld: () -> Unit,
@@ -257,30 +259,9 @@ internal fun YouPage(
 
             Text("On your phone", Modifier.padding(top = 18.dp, bottom = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OnPhone("Window", "Add the Window widget to your home screen", fg, Modifier.weight(1.5f), { onWidget(false) }) {
-                    Box(Modifier.fillMaxWidth().height(88.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.BottomStart) {
-                        SmallPainting(picture, 480, 288, Modifier.matchParentSize())
-                        said.coin?.let {
-                            Column(Modifier.padding(6.dp).background(Color(0xCC241F2C), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                Text(MarketWeather.mood(it).label, style = TextStyle(fontFamily = Fraunces, fontSize = 14.sp, lineHeight = 17.sp, color = Paper))
-                                Text(MarketWeather.line(it).substringBefore(" ·"), style = TextStyle(fontFamily = Sans, fontSize = 10.sp, lineHeight = 13.sp, color = Paper))
-                            }
-                        }
-                    }
-                }
-                OnPhone("Seal", "Add the Seal widget to your home screen", fg, Modifier.weight(1f), { onWidget(true) }) {
-                    Box(Modifier.size(88.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                        SmallPainting(picture.copy(sealed = false), 264, 264, Modifier.matchParentSize())
-                        Box(Modifier.matchParentSize().background(Color(0x80201B2A)))
-                        said.coin?.let {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(it.symbol, maxLines = 1, style = TextStyle(fontFamily = Fraunces, fontSize = 16.sp, lineHeight = 19.sp, color = Paper))
-                                Text(MarketWeather.change(it), style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 15.sp, color = Paper))
-                            }
-                        }
-                    }
-                }
-                OnPhone(if (wallpaperSet) "Wallpaper ✓" else "Wallpaper", "Set as wallpaper", fg, Modifier.weight(1f), onSetWallpaper) {
+                OnPhone("Token", "Make a token sticker for your home screen", fg, Modifier.weight(1f), onSticker) { TokenPreview(Sticker.of(picture.dna), said.coin, dark, 88.dp) }
+                OnPhone("Why", "Add the Why widget to your home screen", fg, Modifier.weight(1.7f), onWhy) { WhyPreview(said.coin, dark) }
+                OnPhone(if (wallpaperSet) "Wallpaper ✓" else "Wallpaper", "Set as wallpaper", fg, Modifier.weight(0.8f), onSetWallpaper) {
                     Box(Modifier.size(54.dp, 88.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, fg.copy(alpha = 0.4f), RoundedCornerShape(12.dp))) {
                         SmallPainting(picture, 162, 264, Modifier.matchParentSize())
                     }

@@ -42,28 +42,38 @@
         </activity>
 
         <receiver
-            android:name=".widget.WindowWidgetReceiver"
+            android:name=".widget.WhyWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_window_name">
+            android:label="@string/widget_why_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_window" />
+                android:resource="@xml/widget_why" />
         </receiver>
 
         <receiver
-            android:name=".widget.SealWidgetReceiver"
+            android:name=".widget.TokenWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_seal_name">
+            android:label="@string/widget_token_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_seal" />
+                android:resource="@xml/widget_token" />
         </receiver>
+
+        <!-- Changes a Token sticker held on the home screen. -->
+        <activity
+            android:name=".widget.StickerActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Unchart">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <!-- Lends the image being shared to the app the person picks, and nothing else. -->
         <provider

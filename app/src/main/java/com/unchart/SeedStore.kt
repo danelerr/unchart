@@ -3,6 +3,7 @@ package com.unchart
 import android.content.Context
 import com.unchart.chain.SeekerIdentity
 import com.unchart.market.Coin
+import com.unchart.widget.Sticker
 import com.unchart.world.Mood
 import com.unchart.world.WorldDna
 
@@ -118,6 +119,29 @@ class SeedStore(context: Context, name: String = "unchart") {
             prefs.edit().putString(KEY_DAYS, array.toString()).apply()
         }
 
+    /**
+     * The last reading of the tokens a widget may show, besides the one followed (see [coin]). The newest of each, for
+     * at most [MAX_READINGS] of them.
+     */
+    var readings: List<Coin>
+        get() = runCatching { org.json.JSONArray(prefs.getString(KEY_READINGS, "[]")).let { a -> List(a.length()) { Coin.parse(a.getJSONObject(it)) } } }.getOrDefault(emptyList())
+        private set(value) = prefs.edit().putString(KEY_READINGS, org.json.JSONArray(value.map { it.json() }).toString()).apply()
+
+    fun keepReadings(fresh: List<Coin>) = synchronized(SeedStore::class.java) {
+        if (fresh.isNotEmpty()) readings = (fresh + readings).sortedByDescending { it.updatedAt }.distinctBy { it.id }.take(MAX_READINGS)
+    }
+
+    /** The newest reading of a token, or of the one followed when [id] is null. */
+    fun reading(id: String?): Coin? = (readings + listOfNotNull(coin)).filter { it.id == (id ?: coinId) }.maxByOrNull { it.updatedAt }
+
+    /** The token stickers on the home screen, by widget id. Kept on sign-out: they are the person's, like the theme. */
+    var stickers: Map<Int, Sticker>
+        get() = runCatching {
+            val all = org.json.JSONObject(prefs.getString(KEY_STICKERS, "{}").orEmpty())
+            all.keys().asSequence().mapNotNull { id -> Sticker.parse(all.getJSONObject(id))?.let { id.toInt() to it } }.toMap()
+        }.getOrDefault(emptyMap())
+        set(value) = prefs.edit().putString(KEY_STICKERS, org.json.JSONObject(value.entries.associate { (id, sticker) -> "$id" to sticker.json() }).toString()).apply()
+
     /** Day or night for every painting: following the phone's dark mode, or always one of them. Kept on sign-out. */
     var theme: com.unchart.world.Theme
         get() = com.unchart.world.Theme.entries.getOrElse(prefs.getInt(KEY_THEME, 0)) { com.unchart.world.Theme.System }
@@ -166,8 +190,10 @@ class SeedStore(context: Context, name: String = "unchart") {
         val keepStory = storySeen
         val keepTheme = theme
         val keepTokens = prefs.getString(KEY_MY_TOKENS, null)
+        val keepStickers = prefs.getString(KEY_STICKERS, null)
+        val keepReadings = prefs.getString(KEY_READINGS, null)
         prefs.edit().clear().putString(KEY_COIN_CHOICE, keepCoin).putBoolean(KEY_STORY, keepStory).putInt(KEY_THEME, keepTheme.ordinal)
-            .putString(KEY_MY_TOKENS, keepTokens).apply()
+            .putString(KEY_MY_TOKENS, keepTokens).putString(KEY_STICKERS, keepStickers).putString(KEY_READINGS, keepReadings).apply()
     }
 
     /**
@@ -207,5 +233,8 @@ class SeedStore(context: Context, name: String = "unchart") {
         const val KEY_SCENE = "scene"
         const val KEY_REGISTERED = "registered"
         const val KEY_DAYS = "days"
+        const val KEY_READINGS = "readings"
+        const val KEY_STICKERS = "stickers"
+        const val MAX_READINGS = 20
     }
 }
