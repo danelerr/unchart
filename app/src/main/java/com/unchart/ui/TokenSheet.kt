@@ -1,6 +1,21 @@
 package com.unchart.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import sh.calvin.reorderable.ReorderableColumn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +64,7 @@ internal fun TokenSheet(
     onChooseSearched: (com.unchart.market.SearchHit) -> Unit,
     onAdd: (com.unchart.market.SearchHit) -> Unit,
     onRemove: (String) -> Unit,
+    onMove: (from: Int, to: Int) -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
     val names = remember(state.myTokens) { state.myTokens.associate { it.id to it.name } }
@@ -80,22 +96,12 @@ internal fun TokenSheet(
             }
         }
         if (editing) {
-            // Your list: take tokens out here; search adds them. The one you follow stays while you follow it.
+            // Your list: drag to order it, take tokens out, and search to add them. The one you follow stays while you
+            // follow it.
             Column(Modifier.padding(horizontal = 14.dp)) {
-                Text("Up to ${com.unchart.market.MAX_TOKENS} tokens. Search above to add one.", Modifier.padding(bottom = 6.dp),
-                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.75f)))
-                state.tokens.forEach { coin ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CoinIcon(coin.image, 24.dp)
-                        Text(coin.symbol, Modifier.padding(start = 12.dp).width(64.dp), maxLines = 1, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, color = fg))
-                        Text(names[coin.id] ?: coin.symbol, Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.78f)))
-                        if (coin.id == state.coin?.id) {
-                            Text("Following", style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.75f)))
-                        } else {
-                            GlassChip("Remove", sheetBackdrop, { onRemove(coin.id) }, dark = dark, onClickLabel = "Remove ${coin.symbol} from your list")
-                        }
-                    }
-                }
+                Text("Drag to order them: the first $RAIL_TOKENS are on your main screen. Up to ${com.unchart.market.MAX_TOKENS} tokens.", Modifier.padding(bottom = 6.dp),
+                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp, color = fg.copy(alpha = 0.8f)))
+                OrderedTokens(state, fg, sheetBackdrop, dark, onMove, onRemove)
             }
         } else LiquidTokenList(
             tokens = state.tokens,
@@ -107,6 +113,64 @@ internal fun TokenSheet(
             names = names,
         )
         Credit(fg)
+    }
+}
+
+/**
+ * The person's tokens, to put in order by their handle. A screen reader gets "Move up" and "Move down" instead.
+ * Dragging is Calvin Liang's Reorderable (Apache-2.0): https://github.com/Calvin-LL/Reorderable
+ */
+@Composable
+private fun OrderedTokens(state: UiState, fg: Color, sheet: Backdrop, dark: Boolean, onMove: (from: Int, to: Int) -> Unit, onRemove: (String) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val tokens = state.myTokens
+    ReorderableColumn(
+        list = tokens,
+        onSettle = onMove,
+        onMove = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) },
+    ) { index, token, dragging ->
+        key(token.id) {
+            ReorderableItem {
+                val coin = state.tokens.find { it.id == token.id }
+                val lifted by animateFloatAsState(if (dragging) 1f else 0f, label = "lifted")
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                        .graphicsLayer { scaleX = 1f + 0.02f * lifted; scaleY = 1f + 0.02f * lifted }
+                        .background((if (dark) Color(0xFF33334A) else Paper).copy(alpha = 0.94f * lifted), RoundedCornerShape(20.dp))
+                        // Only the first ones are on the main screen: the rest wait a little quieter.
+                        .graphicsLayer { alpha = if (index < RAIL_TOKENS || dragging) 1f else 0.62f }
+                        .semantics {
+                            customActions = listOfNotNull(
+                                CustomAccessibilityAction("Move up") { onMove(index, index - 1); true }.takeIf { index > 0 },
+                                CustomAccessibilityAction("Move down") { onMove(index, index + 1); true }.takeIf { index < tokens.lastIndex },
+                            )
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(44.dp, 48.dp).draggableHandle(
+                            onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
+                            onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
+                        ).clearAndSetSemantics { },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(18.dp)) {
+                            for (y in listOf(0.32f, 0.68f)) drawLine(fg.copy(alpha = 0.75f), Offset(0f, size.height * y), Offset(size.width, size.height * y), 1.8.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                    CoinIcon(coin?.image, 26.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(coin?.symbol ?: token.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, lineHeight = 19.sp, color = fg))
+                        if (coin != null) Text(token.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 17.sp, color = fg.copy(alpha = 0.78f)))
+                    }
+                    if (token.id == state.coin?.id) {
+                        Text("Following", Modifier.padding(end = 10.dp), style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.8f)))
+                    } else {
+                        GlassChip("Remove", sheet, { onRemove(token.id) }, dark = dark, onClickLabel = "Remove ${token.name} from your list")
+                    }
+                }
+            }
+        }
     }
 }
 

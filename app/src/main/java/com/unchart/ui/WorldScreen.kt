@@ -97,6 +97,7 @@ fun WorldScreen(
     onTheme: (com.unchart.world.Theme) -> Unit,
     onAddToken: (com.unchart.market.SearchHit) -> Unit,
     onRemoveToken: (String) -> Unit,
+    onMoveToken: (from: Int, to: Int) -> Unit,
 ) {
     val dna = state.dna ?: return
     val backdrop = rememberLayerBackdrop()
@@ -182,6 +183,7 @@ fun WorldScreen(
                 },
             )
         }
+        Rain(stage)
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
             enabled = !state.showingGuide) {
@@ -234,7 +236,7 @@ fun WorldScreen(
         }
         Presence(if (state.choosingToken) Unit else null, onGone = { covered = false }) { _, progress ->
             TokenSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onChoose = onChooseToken, onClose = onCloseTokens,
-                onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched, onAdd = onAddToken, onRemove = onRemoveToken)
+                onRetry = onOpenTokens, onSearch = onSearch, onChooseSearched = onChooseSearched, onAdd = onAddToken, onRemove = onRemoveToken, onMove = onMoveToken)
         }
         Presence(if (state.askingFreeze) Unit else null) { _, progress ->
             FreezeSheet(state, backdrop, sheetBackdrop, dark, fg, progress, onFreeze, onCancelFreeze)

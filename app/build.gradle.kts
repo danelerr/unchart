@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.multimult)
     implementation(libs.seeker.connect)
+    implementation(libs.reorderable)
     implementation(libs.seeker.connect.compose)
     implementation(libs.web3.solana)
     testImplementation(libs.junit)

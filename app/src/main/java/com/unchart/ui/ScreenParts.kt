@@ -51,11 +51,9 @@ internal fun Body(text: String, color: Color) {
 
 @Composable
 internal fun Credit(color: Color, coin: Coin? = null) {
-    val uri = LocalUriHandler.current
     val time = coin?.let { " · " + MarketWeather.time(it) }.orEmpty()
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
-        uri.openUri("https://www.coingecko.com/en/api")
-    }, contentAlignment = Alignment.Center) {
+    // Read, not tapped: the link to CoinGecko is in About.
+    Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
         Text("Powered by CoinGecko API$time", style = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = color))
     }
 }

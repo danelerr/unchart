@@ -76,6 +76,7 @@ internal fun SettingsButton(backdrop: Backdrop, dark: Boolean, onClick: () -> Un
 private val Licenses = listOf(
     Triple("Backdrop, its shapes and catalog components", "Kyant0 · Apache License 2.0", "AndroidLiquidGlass-LICENSE.txt"),
     Triple("Seeker Connect, Mobile Wallet Adapter, web3-solana", "Solana Mobile · Apache License 2.0", "AndroidLiquidGlass-LICENSE.txt"),
+    Triple("Reorderable", "Calvin Liang · Apache License 2.0", "AndroidLiquidGlass-LICENSE.txt"),
     Triple("Jetpack Compose, Glance, WorkManager, Kotlin", "Google, JetBrains · Apache License 2.0", "AndroidLiquidGlass-LICENSE.txt"),
     Triple("Fraunces", "Undercase Type · SIL Open Font License 1.1", "fraunces-OFL.txt"),
     Triple("Instrument Sans", "Instrument · SIL Open Font License 1.1", "instrumentsans-OFL.txt"),
@@ -129,7 +130,7 @@ internal fun SettingsSheet(
         Section("About", fg)
         Fact("Version", BuildConfig.VERSION_NAME, fg)
         Fact("Created by", "Daniel Cueto", fg)
-        Fact("Market data", "CoinGecko API", fg)
+        Fact("Market data", "CoinGecko API ›", fg, Modifier.clickable(role = Role.Button, onClickLabel = "Open CoinGecko") { uri.openUri("https://www.coingecko.com/en/api") })
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassChip("Privacy", panel, { uri.openUri("https://unchart.parmelia.workers.dev/privacy") }, Modifier.weight(1f), dark = dark)
             GlassChip("Terms", panel, { uri.openUri("https://unchart.parmelia.workers.dev/terms") }, Modifier.weight(1f), dark = dark)
@@ -155,8 +156,8 @@ private fun Section(title: String, fg: Color) {
 }
 
 @Composable
-private fun Fact(label: String, value: String, fg: Color) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Fact(label: String, value: String, fg: Color, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.8f)))
         Text(value, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg))
     }

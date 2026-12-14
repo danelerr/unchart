@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.layout
@@ -75,7 +74,7 @@ internal class PaintingSurface {
             }
             layers += layer
             layer.record(IntSize(whole.width, band)) {
-                // Still: no clock, and no rain (the rain layer drawn over it has the streaks).
+                // Still: no clock, and no rain (it falls in its own layer, see [Rain]).
                 brushes.painter.update(picture.dna, picture.weather.copy(rain = 0f), whole.width.toFloat(), whole.height.toFloat(), 0f,
                     picture.genesis, picture.week?.toFloatArray(), picture.sealed, picture.night)
                 translate(top = -top.toFloat()) { drawRect(brushes.paint, Offset(0f, top.toFloat()), Size(whole.width.toFloat(), band.toFloat())) }
@@ -124,7 +123,6 @@ private fun scaled(space: Constraints) = Constraints.fixed(
  *   https://developer.android.com/develop/ui/compose/graphics/draw/modifiers#compositing-strategy).
  * - Every animation is a RenderEffect (or the opacity) over those stored layers, so it never repaints the watercolor:
  *   https://developer.android.com/reference/android/graphics/RenderEffect#createRuntimeShaderEffect(android.graphics.RuntimeShader,%20java.lang.String)
- * - Rain is its own thin layer on top. It moves briefly on a change and settles; only that layer redraws.
  * Progress is read while drawing, so an animation never recomposes the screen:
  * https://developer.android.com/develop/ui/compose/performance/bestpractices#defer-reads
  */
@@ -137,7 +135,7 @@ fun WorldCanvas(stage: WorldStage, modifier: Modifier = Modifier) {
 }
 
 /**
- * The whole painting (the watercolor, the rain and the effect) is drawn at PAINT_SCALE of the screen and shown at
+ * The whole painting (the watercolor and its effect) is drawn at PAINT_SCALE of the screen and shown at
  * full size: the watercolor is soft, so it looks the same for a fraction of the GPU work (measured on a POCO X3 NFC,
  * Adreno 618: painting at full resolution took ~970 ms of GPU, at half ~260 ms).
  */
@@ -180,34 +178,50 @@ private fun PaintingLayer(painting: Painting, brushes: Brushes) {
         },
     ) {
         Box(Modifier.fillMaxSize().drawBehind { with(painting.surface) { draw(painting, brushes, graphics) } })
-        if (picture.weather.rain > 0.01f) Rain(painting)
     }
 }
 
+/**
+ * The rain of the world on screen, in its own thin layer over it: it falls for a moment when the weather arrives, then
+ * stays still. Put it outside the content the glass refracts, so a frame of rain costs the rain and not every piece of
+ * glass again.
+ */
 @Composable
-private fun Rain(painting: Painting) {
-    val picture = painting.scene.picture
-    val rain = remember { RainPainter() }
-    val brush = remember(rain) { ShaderBrush(rain.shader) }
-    val time = remember { mutableFloatStateOf(0f) }
-    val power = LocalContext.current.getSystemService(PowerManager::class.java)
-    if (!LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled() &&
-        !power.isPowerSaveMode && power.currentThermalStatus < PowerManager.THERMAL_STATUS_MODERATE) {
-        LaunchedEffect(painting) {
-            val start = withFrameMillis { it }
-            do {
-                delay(33)
-                withFrameMillis { now -> time.floatValue = (now - start) / 1000f }
-            } while (time.floatValue < 2.5f)
+internal fun Rain(stage: WorldStage) {
+    val painting = stage.paintings.singleOrNull()?.takeIf { it.effect == Effect.None && it.scene.picture.weather.rain > 0.01f }
+    Presence(painting) { falling, shown ->
+        val picture = falling.scene.picture
+        val rain = remember { RainPainter() }
+        val brush = remember(rain) { ShaderBrush(rain.shader) }
+        val time = remember { mutableFloatStateOf(0f) }
+        val power = LocalContext.current.getSystemService(PowerManager::class.java)
+        if (!LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled() &&
+            !power.isPowerSaveMode && power.currentThermalStatus < PowerManager.THERMAL_STATUS_MODERATE) {
+            LaunchedEffect(falling) {
+                val start = withFrameMillis { it }
+                do {
+                    delay(33)
+                    withFrameMillis { now -> time.floatValue = (now - start) / 1000f }
+                } while (time.floatValue < 2.5f)
+            }
         }
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { }
-            .drawBehind {
+        Box(
+            Modifier.fillMaxSize().layout { measurable, constraints ->
+                val small = scaled(constraints)
+                val drops = measurable.measure(small)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    drops.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = constraints.maxWidth / small.maxWidth.toFloat()
+                        scaleY = constraints.maxHeight / small.maxHeight.toFloat()
+                        alpha = shown().coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                }
+            }.drawBehind {
                 rain.update(picture.dna, picture.weather, size.width, size.height, time.floatValue, picture.night)
                 drawRect(brush)
             },
-    )
+        )
+    }
 }

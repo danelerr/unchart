@@ -13,6 +13,7 @@ kotlin = "2.4.10"
 lifecycle = "2.11.0"
 work = "2.12.0"
 multimult = "0.2.6"
+reorderable = "3.1.0"
 seekerConnect = "0.2.0"
 web3Solana = "0.3.1"
 
@@ -38,6 +39,7 @@ androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecyc
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 multimult = { group = "io.github.funkatronics", name = "multimult", version.ref = "multimult" }
+reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 seeker-connect = { group = "com.solanamobile", name = "seeker-connect", version.ref = "seekerConnect" }
 seeker-connect-compose = { group = "com.solanamobile", name = "seeker-connect-compose", version.ref = "seekerConnect" }
 web3-solana = { group = "com.solanamobile", name = "web3-solana", version.ref = "web3Solana" }

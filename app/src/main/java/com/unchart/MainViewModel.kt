@@ -241,10 +241,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The person's list of tokens, plus the one they follow if it isn't in it. */
     private fun pickerIds(): List<String> {
         val mine = store.myTokens
-        return (listOfNotNull(store.coinId.takeIf { id -> mine.none { it.id == id } }) + mine.map { it.id }).distinct()
+        return (mine.map { it.id } + store.coinId).distinct()
     }
 
-    /** Adds a token found with search to the list (at the top), with its market reading. */
+    /** Adds a token found with search at the end of the list, with its market reading. Its place is the person's to choose. */
     fun addToken(hit: com.unchart.market.SearchHit) {
         val mine = store.myTokens
         if (mine.any { it.id == hit.id }) return
@@ -252,13 +252,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(message = "Your list holds ${com.unchart.market.MAX_TOKENS} tokens. Remove one to add ${hit.symbol}.") }
             return
         }
-        val list = listOf(com.unchart.market.Token(hit.id, hit.name)) + mine
+        val list = mine + com.unchart.market.Token(hit.id, hit.name)
         store.myTokens = list
         _uiState.update { it.copy(myTokens = list, message = null) }
         viewModelScope.launch {
             val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull() ?: return@launch
-            _uiState.update { it.copy(tokens = listOf(coin) + it.tokens.filter { t -> t.id != coin.id }) }
+            _uiState.update { it.copy(tokens = inOrder(it.tokens.filter { t -> t.id != coin.id } + coin)) }
         }
+    }
+
+    /** Readings in the order of the person's list. */
+    private fun inOrder(tokens: List<Coin>): List<Coin> {
+        val ids = pickerIds()
+        return tokens.sortedBy { coin -> ids.indexOf(coin.id).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    /** Moves a token in the person's list: the first ones are the main screen's. */
+    fun moveToken(from: Int, to: Int) {
+        val list = store.myTokens.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        list.add(to, list.removeAt(from))
+        store.myTokens = list
+        _uiState.update { it.copy(myTokens = list, tokens = inOrder(it.tokens)) }
     }
 
     /** Takes a token out of the list. The one being followed stays at the top of the picker while it's followed. */
@@ -321,11 +336,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
                 return@launch
             }
-            _uiState.update { it.copy(searching = false, tokens = (listOf(coin) + it.tokens.filter { t -> t.id != coin.id })) }
+            _uiState.update { it.copy(searching = false, tokens = it.tokens.filter { t -> t.id != coin.id } + coin) }
             // Following a token found with search also keeps it in the list, if there's room.
             val mine = store.myTokens
             if (mine.none { it.id == hit.id } && mine.size < com.unchart.market.MAX_TOKENS) {
-                val list = listOf(com.unchart.market.Token(hit.id, hit.name)) + mine
+                val list = mine + com.unchart.market.Token(hit.id, hit.name)
                 store.myTokens = list
                 _uiState.update { it.copy(myTokens = list) }
             }

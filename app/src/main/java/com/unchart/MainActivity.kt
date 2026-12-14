@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
                             onTheme = viewModel::setTheme,
                             onAddToken = viewModel::addToken,
                             onRemoveToken = viewModel::removeToken,
+                            onMoveToken = viewModel::moveToken,
                         )
                     }
                 }

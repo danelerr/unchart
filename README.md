@@ -29,7 +29,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
    the weather, its last 7 days draw the far mountains, and the change sweeps across your world from the sun.
-   **Why?** tells you in words, and a slider shows the same world on another day, from −4% to +4%.
+   The round **?** tells you why, in words, and a slider shows the same world on another day, from −4% to +4%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
 5. On **You**, tap **Register my world**: one approval registers the world to your wallet with Unchart's program on
    devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it. The *Window* and *Seal* widgets are
@@ -66,7 +66,7 @@ flowchart LR
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
    swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. The
    panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker
-   starts with six, search finds the rest, the long tail included, and the list is yours to edit (up to ten).
+   starts with six, search finds the rest, the long tail included, and the list is yours to edit and put in order (up to ten; the first five are on the main screen).
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
    and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
    rising day, slow and cold on a falling one. Then it stays still. Each animation means one thing: a new

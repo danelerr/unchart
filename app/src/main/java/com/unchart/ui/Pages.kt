@@ -41,15 +41,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -121,47 +117,45 @@ internal fun ColumnScope.TodayPage(
         // Only until it's done: then the painting is left alone.
         if (!wallpaperSet) GlassChip("Set as wallpaper", backdrop, onSetWallpaper, dark = dark)
     }
-    // The whole sentence answers the question it ends with.
-    Text(
-        buildAnnotatedString {
-            append(coin?.let { MarketWeather.because(it) + ". " } ?: if (state.refreshing) "The market sets the weather." else "The market sets the weather, and it can't be reached yet.")
-            if (coin != null) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Why?") }
-        },
-        Modifier.clickable(role = Role.Button, onClickLabel = "Why am I seeing this?", onClick = onWhy).padding(horizontal = 8.dp, vertical = 4.dp),
-        style = onLand(16, 23),
-    )
-    val uri = LocalUriHandler.current
-    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "Powered by CoinGecko API" + coin?.let { " · " + MarketWeather.time(it) }.orEmpty(),
-            Modifier.clickable(role = Role.Button, onClickLabel = "Open CoinGecko") { uri.openUri("https://www.coingecko.com/en/api") }.padding(vertical = 8.dp),
-            style = onLand(12, 16),
-        )
-        if (state.offline || coin == null || MarketWeather.isStale(coin)) {
-            OnLandLink(if (state.refreshing) "Refreshing…" else if (coin == null) "Retry" else "Refresh", "Read the market again", onRefresh, 12)
+    // Why the weather is this one: the sentence itself opens the answer, and the round glass at its end says so. Round
+    // glass is always a tool (share, why, more tokens), and they share the same edge.
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).clickable(enabled = coin != null, role = Role.Button, onClickLabel = "Why am I seeing this?", onClick = onWhy).padding(start = 8.dp)) {
+            Text(coin?.let(MarketWeather::because) ?: if (state.refreshing) "The market sets the weather." else "The market sets the weather, and it can't be reached yet.", style = onLand(16, 22))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Powered by CoinGecko API" + coin?.let { " · " + MarketWeather.time(it) }.orEmpty(), Modifier.padding(vertical = 3.dp), style = onLand(12, 16))
+                if (state.offline || coin == null || MarketWeather.isStale(coin)) {
+                    OnLandLink(if (state.refreshing) "Refreshing…" else if (coin == null) "Retry" else "Refresh", "Read the market again", onRefresh, 12)
+                }
+            }
+        }
+        if (coin != null) Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+            LiquidButton(onWhy, backdrop, Modifier.size(46.dp).semantics { contentDescription = "Why am I seeing this?" }, dark = dark, height = 46.dp, tint = 0.36f, onClickLabel = "Why am I seeing this?") {
+                Text("?", style = TextStyle(fontFamily = Fraunces, fontSize = 22.sp, lineHeight = 24.sp, color = Paper))
+            }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // The first five of the person's list, always with the one they follow; the rest are behind "more". The row
-        // keeps its order while it can: choosing one never moves the others.
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The first five of the person's list, in their order. One followed from beyond them borrows the last place, so
+        // choosing never moves the others.
         val mine = state.myTokens.map { it.id }
         val followed = state.coin?.id
         var shown by remember(mine) { mutableStateOf(mine.take(RAIL_TOKENS)) }
-        if (followed != null && followed !in shown) shown = listOf(followed) + (if (shown.size < RAIL_TOKENS) shown else shown.dropLast(1))
+        if (followed != null && followed !in shown) shown = shown.take(RAIL_TOKENS - 1) + followed
         LiquidRail(
             count = shown.size, selected = shown.indexOf(state.coin?.id), onSelect = { onToken(shown[it]) }, backdrop = backdrop, dark = dark,
             height = 56.dp, label = { "Follow ${nameOf(shown[it], state)}" }, modifier = Modifier.weight(1f),
         ) { i ->
             val reading = state.tokens.find { it.id == shown[i] } ?: state.coin?.takeIf { it.id == shown[i] }
-            if (reading?.image != null) CoinIcon(reading.image, 28.dp)
-            else Text(nameOf(shown[i], state).take(1).uppercase(), style = TextStyle(fontFamily = Fraunces, fontSize = 20.sp, color = if (dark) Paper else Ink))
+            CoinIcon(reading?.image, 28.dp, name = nameOf(shown[i], state), color = Paper)
         }
         LiquidButton(onTokens, backdrop, Modifier.size(56.dp).semantics { contentDescription = "More tokens" }, dark = dark, height = 56.dp, tint = 0.36f,
             onClickLabel = "Search any token or edit your list") { PlusIcon(if (dark) Paper else Ink) }
     }
 }
 
-private const val RAIL_TOKENS = 5
+/** How many tokens fit on the main screen's rail. */
+internal const val RAIL_TOKENS = 5
 
 /**
  * Your days: the ones kept on Solana, as small windows onto the same world. Tap one and the whole world goes back to

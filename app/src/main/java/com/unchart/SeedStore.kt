@@ -124,7 +124,7 @@ class SeedStore(context: Context, name: String = "unchart") {
         set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()
 
     /**
-     * The tokens in the person's list, newest first (at most [com.unchart.market.MAX_TOKENS]). Starts with Unchart's six; kept on
+     * The tokens in the person's list, in their order (at most [com.unchart.market.MAX_TOKENS]). Starts with Unchart's six; kept on
      * sign-out, like the theme. Stored as JSON pairs of CoinGecko id and name.
      */
     var myTokens: List<com.unchart.market.Token>
