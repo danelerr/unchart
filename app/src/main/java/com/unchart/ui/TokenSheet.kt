@@ -195,7 +195,7 @@ internal fun SearchField(value: String, fg: Color, onChange: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text("Search any token on CoinGecko", style = TextStyle(fontFamily = Sans, fontSize = 16.sp, color = fg.copy(alpha = 0.6f)))
+                    if (value.isEmpty()) Text("Search any token on CoinGecko", maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Sans, fontSize = 16.sp, color = fg.copy(alpha = 0.6f)))
                     inner()
                 }
                 if (value.isNotEmpty()) {
@@ -233,8 +233,8 @@ internal fun SearchResults(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CoinIcon(hit.thumb, 24.dp)
-                Text(hit.symbol, Modifier.padding(start = 12.dp).width(82.dp), maxLines = 1, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, color = fg))
-                Text(hit.name, Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.78f)))
+                Text(hit.symbol, Modifier.padding(start = 12.dp, end = 4.dp).width(78.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, color = fg))
+                Text(hit.name, Modifier.weight(1f).padding(end = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.78f)))
                 hit.rank?.let { Text("#$it", Modifier.padding(end = 8.dp), style = TextStyle(fontFamily = PlexMono, fontSize = 12.sp, color = fg.copy(alpha = 0.7f))) }
                 // Add to the list without following it (tapping the row follows it, and adds it too).
                 val inList = state.myTokens.any { it.id == hit.id }

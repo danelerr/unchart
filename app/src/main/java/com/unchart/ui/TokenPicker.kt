@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -181,19 +182,24 @@ private fun TokenRow(coin: Coin, name: String, emphasized: Boolean, fg: Color, m
     val weight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal
     Row(modifier.fillMaxWidth().height(RowHeight).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         CoinIcon(coin.image, 24.dp)
-        Text(
-            coin.symbol,
-            modifier = Modifier.padding(start = 12.dp).width(60.dp),
-            style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, fontWeight = weight, color = fg),
-        )
-        Text(name, modifier = Modifier.weight(1f), maxLines = 1, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.75f)))
+        val symbol = @Composable { modifier: Modifier ->
+            Text(coin.symbol, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = PlexMono, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = weight, color = fg))
+        }
+        // Side by side, or the name under the symbol when the phone's letters are large.
+        if (LocalDensity.current.fontScale <= 1.1f) {
+            symbol(Modifier.padding(start = 12.dp).width(60.dp))
+            Text(name, Modifier.weight(1f).padding(end = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Sans, fontSize = 15.sp, color = fg.copy(alpha = 0.75f)))
+        } else Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            symbol(Modifier)
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 15.sp, color = fg.copy(alpha = 0.75f)))
+        }
         Column(horizontalAlignment = Alignment.End) {
             Text(MarketWeather.change(coin), style = TextStyle(fontFamily = PlexMono, fontSize = 14.sp, color = fg))
             Text("7d ${MarketWeather.change7d(coin)}", style = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, color = fg.copy(alpha = 0.7f)))
         }
         Text(
             MarketWeather.mood(coin).label,
-            modifier = Modifier.padding(start = 10.dp).width(48.dp),
+            modifier = Modifier.padding(start = 10.dp).width(with(LocalDensity.current) { 13.sp.toDp() * 3.7f }), maxLines = 1, softWrap = false,
             style = TextStyle(fontFamily = Sans, fontSize = 13.sp, fontWeight = weight, color = fg.copy(alpha = 0.8f)),
         )
     }
