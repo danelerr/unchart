@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -118,9 +119,15 @@ internal fun GlassPanel(
     content: @Composable () -> Unit,
 ) {
     Box(modifier) {
-        Box(Modifier.matchParentSize().glassPanel(backdrop, dark, radius, tint, exported))
+        PanelGlass(backdrop, dark, radius, tint, exported, Modifier.matchParentSize())
         content()
     }
+}
+
+/** On its own, so what changes inside the panel doesn't reach it: called again, the library makes the glass again. */
+@Composable
+private fun PanelGlass(backdrop: Backdrop, dark: Boolean, radius: Dp, tint: Float, exported: LayerBackdrop?, modifier: Modifier) {
+    Box(modifier.glassPanel(backdrop, dark, radius, tint, exported))
 }
 
 /**
@@ -255,6 +262,9 @@ fun GlassButton(
  * Keeps a sheet on screen while it springs in and out. [target] is what the sheet shows, or null to hide it; the
  * last value stays visible while the sheet leaves. [content] gets a progress from 0 (gone) to 1 (in place) that may
  * overshoot a little, which is what makes the glass feel liquid. [onGone] runs once the sheet has left the screen.
+ *
+ * Its place on the screen is always there, empty or not. A sheet added straight to the screen would lay all of it out
+ * again, and the library makes every glass again when that happens.
  */
 @Composable
 fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable (value: T, progress: () -> Float) -> Unit) {
@@ -274,7 +284,7 @@ fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable
             if (shown != null) { shown = null; gone() }
         }
     }
-    shown?.let { content(it) { progress.value } }
+    Box(Modifier.fillMaxSize()) { shown?.let { content(it) { progress.value } } }
 }
 
 /**
