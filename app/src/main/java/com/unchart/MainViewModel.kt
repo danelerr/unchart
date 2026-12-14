@@ -200,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tokenJob = viewModelScope.async {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             store.keepReadings(readings)
-            widgetsChanged = true
+            if (readings.isNotEmpty()) widgetsChanged = true
             _uiState.update { it.copy(tokens = read(it.tokens, readings)) }
             readings
         }
@@ -209,7 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Follows a token from the main screen. Its reading may be minutes old: the world changes now, then it is refreshed. */
     fun chooseToken(id: String) {
         chooseJob?.cancel()
-        val known = _uiState.value.tokens.find { it.id == id }
+        val known = _uiState.value.tokens.find { it.id == id } ?: store.reading(id)
         if (known != null) {
             follow(known)
             if (System.currentTimeMillis() - known.fetchedAt > MARKET_TTL_MS) refreshMarket(force = true)
@@ -261,7 +261,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closeSticker() = _uiState.update { it.copy(sticker = null) }
 
     /** Hands the sticker, or the Why widget when [sticker] is null, to the launcher, drawn as it will look. */
-    fun pin(sticker: Sticker?) = viewModelScope.launch {
+    fun pin(sticker: Sticker?) {
+        if (pinJob?.isActive == true) return
+        pinJob = viewModelScope.launch { place(sticker) }
+    }
+
+    private var pinJob: Job? = null
+
+    private suspend fun place(sticker: Sticker?) {
         val app = getApplication<Application>()
         closeSticker()
         store.keepReadings(_uiState.value.tokens)
@@ -269,7 +276,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val night = store.theme.night(app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
         val look = withContext(Dispatchers.IO) {
             val logo = coin?.image?.let { runCatching { CoinImages.load(app, it, 192) }.getOrNull() }
-            if (sticker != null) WidgetArt(app).token(sticker, coin, logo, 440, 440, night) else WidgetArt(app).why(coin, logo, 960, 480, night)
+            // At its usual size, with at most two pixels per dp: it travels to the launcher.
+            val density = minOf(app.resources.displayMetrics.density, 2f)
+            fun px(dp: Int) = (dp * density).toInt()
+            if (sticker != null) WidgetArt(app, density).token(sticker, coin, logo, px(176), px(176), night) else WidgetArt(app, density).why(coin, logo, px(340), px(170), night)
         }
         if (!Widgets.pin(app, sticker, look)) tell("Long press your home screen, open Widgets and choose Unchart.")
     }
@@ -278,7 +288,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openFrom(token: String?, why: Boolean) {
         val state = _uiState.value
         if (state.dna == null || state.justPainted || (token == null && !why)) return
-        _uiState.update { it.copy(choosingToken = false, sharing = false, showingSettings = false, showingWorld = false, sticker = null) }
+        _uiState.update {
+            it.copy(choosingToken = false, sharing = false, showingSettings = false, showingWorld = false, sticker = null,
+                askingFreeze = false, frozen = null, walletHint = null, message = null)
+        }
         openTab(Tab.Today)
         if (token != null && token != store.coinId) chooseToken(token)
         if (why) startStory()

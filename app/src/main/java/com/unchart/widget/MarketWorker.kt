@@ -50,7 +50,7 @@ class MarketWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val request = PeriodicWorkRequestBuilder<MarketWorker>(30, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
                 .build()
-            manager.enqueueUniquePeriodicWork("unchart-market", ExistingPeriodicWorkPolicy.UPDATE, request)
+            manager.enqueueUniquePeriodicWork("unchart-market", ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }

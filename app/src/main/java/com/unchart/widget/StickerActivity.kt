@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -39,7 +40,9 @@ import com.unchart.ui.Paper
 import com.unchart.ui.StickerEditor
 import com.unchart.ui.paperAt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Changes a sticker that is already on the home screen: the launcher opens it when the widget is held.
@@ -52,14 +55,17 @@ class StickerActivity : ComponentActivity() {
         val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
         setResult(Activity.RESULT_CANCELED, result)
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
-        enableEdgeToEdge()
         val store = SeedStore(this)
         setContent {
             val dark = store.theme.night(isSystemInDarkTheme())
             val fg = if (dark) Paper else Ink
-            val tokens = remember { railOf(store.myTokens.map { it.id }, store.coinId) }
-            var readings by remember { mutableStateOf(tokens.mapNotNull(store::reading)) }
+            // The bars' icons follow Unchart's own day or night, not only the phone's.
+            LaunchedEffect(dark) { SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }.let { enableEdgeToEdge(it, it) } }
             var sticker by remember { mutableStateOf(Widgets.sticker(store, widgetId).let { it.copy(coinId = it.coinId ?: store.coinId) }) }
+            // With its own token among them, also when it has left the first ones of the list.
+            val tokens = remember { railOf(store.myTokens.map { it.id }, sticker.coinId) }
+            var readings by remember { mutableStateOf(tokens.mapNotNull(store::reading)) }
+            var saving by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 val missing = tokens.filter { id -> readings.none { it.id == id } }
                 if (missing.isEmpty()) return@LaunchedEffect
@@ -80,11 +86,13 @@ class StickerActivity : ComponentActivity() {
                     Text("Your sticker", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, color = fg))
                     StickerEditor(sticker, tokens, { id -> readings.find { it.id == id } }, { id -> store.myTokens.find { it.id == id }?.name ?: id }, dark, ground) { sticker = it }
                     GlassButton("Done", ground, {
-                        store.stickers += widgetId to sticker
+                        saving = true
+                        store.keepSticker(widgetId, sticker)
                         setResult(Activity.RESULT_OK, result)
+                        // The activity draws the widget before it leaves, and nothing cuts it halfway:
                         // https://developer.android.com/develop/ui/views/appwidgets/configuration#update-from-configuration
-                        lifecycleScope.launch { Widgets.refresh(this@StickerActivity); finish() }
-                    }, Modifier.padding(top = 24.dp), dark = dark)
+                        lifecycleScope.launch { withContext(NonCancellable) { Widgets.refresh(applicationContext) }; finish() }
+                    }, Modifier.padding(top = 24.dp), dark = dark, enabled = !saving)
                 }
             }
         }

@@ -2,11 +2,12 @@ package com.unchart.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -17,11 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -31,6 +31,7 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
+import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.sqrt
 
 /**
  * The home screen widgets, with Jetpack Glance: a token as a sticker, and why the screen looks the way it does. They
@@ -65,9 +67,7 @@ class TokenWidget : GlanceAppWidget() {
         provideContent {
             Drawn({ store -> store.reading(Widgets.sticker(store, widgetId).coinId) }, { coin ->
                 Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://token/${coin?.id}")).putExtra(MainActivity.OPEN_TOKEN, coin?.id)
-            }) { store, coin, width, height, night ->
-                WidgetArt(context).token(Widgets.sticker(store, widgetId), coin, Widgets.symbol(coin), width, height, night)
-            }
+            }) { art, store, coin, width, height, night -> art.token(Widgets.sticker(store, widgetId), coin, Widgets.symbol(coin), width, height, night) }
         }
     }
 }
@@ -80,32 +80,41 @@ class WhyWidget : GlanceAppWidget() {
         provideContent {
             // Its edge is the system's, so opening the app grows from the widget.
             val shape = GlanceModifier.appWidgetBackground().cornerRadius(android.R.dimen.system_app_widget_background_radius)
-            Drawn({ store -> store.reading(null) }, { Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://why")).putExtra(MainActivity.OPEN_WHY, true) }, shape) { _, coin, width, height, night ->
-                // The launcher cuts every widget with this radius: the same one, so the corners match.
-                val radius = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
-                WidgetArt(context).why(coin, Widgets.symbol(coin), width, height, night, radius)
+            Drawn({ store -> store.reading(null) }, { Intent(context, MainActivity::class.java).setData(Uri.parse("unchart://why")).putExtra(MainActivity.OPEN_WHY, true) }, shape) { art, _, coin, width, height, night ->
+                art.why(coin, Widgets.symbol(coin), width, height, night, radius = 0f) // The launcher rounds it.
             }
         }
     }
 }
 
 /**
- * A widget drawn as one image. Glance reuses a running composition for the next updates, so what it shows is read in
- * here, again at every [Widgets.revision].
+ * A widget drawn as one image, by day and at night: Android shows the one for the phone's mode and changes it by itself,
+ * without waking the app (https://developer.android.com/reference/android/widget/RemoteViews#setIcon(int,%20java.lang.String,%20android.graphics.drawable.Icon,%20android.graphics.drawable.Icon)).
+ * Glance reuses a running composition for the next updates, so what it shows is read in here, again at every
+ * [Widgets.revision].
  */
 @Composable
-private fun Drawn(coinOf: (SeedStore) -> Coin?, open: (Coin?) -> Intent, modifier: GlanceModifier = GlanceModifier, draw: (SeedStore, Coin?, Int, Int, Boolean) -> Bitmap) {
+private fun Drawn(coinOf: (SeedStore) -> Coin?, open: (Coin?) -> Intent, modifier: GlanceModifier = GlanceModifier, draw: (WidgetArt, SeedStore, Coin?, Int, Int, Boolean) -> Bitmap) {
     val context = LocalContext.current
     val size = LocalSize.current
     val revision by Widgets.revision.collectAsState()
-    val (coin, image) = remember(revision, size) {
+    val (coin, view) = remember(revision, size) {
         val store = SeedStore(context)
-        val density = context.resources.displayMetrics.density
-        val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val coin = coinOf(store)
-        coin to draw(store, coin, (size.width.value * density).toInt().coerceAtLeast(1), (size.height.value * density).toInt().coerceAtLeast(1), store.theme.night(dark))
+        val density = Widgets.density(context, size.width.value, size.height.value)
+        val width = (size.width.value * density).toInt().coerceAtLeast(1)
+        val height = (size.height.value * density).toInt().coerceAtLeast(1)
+        val art = WidgetArt(context, density)
+        val (day, night) = listOf(false, true).map { dark -> store.theme.night(dark) }.let { (light, dark) ->
+            val first = Icon.createWithBitmap(draw(art, store, coin, width, height, light))
+            first to if (light == dark) first else Icon.createWithBitmap(draw(art, store, coin, width, height, dark))
+        }
+        coin to RemoteViews(context.packageName, R.layout.widget_image).apply {
+            setIcon(R.id.widget_image, "setImageIcon", day, night)
+            setContentDescription(R.id.widget_image, words(coin))
+        }
     }
-    Image(ImageProvider(image), contentDescription = words(coin), modifier = modifier.fillMaxSize().clickable(actionStartActivity(open(coin))))
+    Box(modifier.fillMaxSize().clickable(actionStartActivity(open(coin)))) { AndroidRemoteViews(view, GlanceModifier.fillMaxSize()) }
 }
 
 abstract class MarketReceiver : GlanceAppWidgetReceiver() {
@@ -123,19 +132,23 @@ abstract class MarketReceiver : GlanceAppWidgetReceiver() {
 class TokenWidgetReceiver : MarketReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TokenWidget()
 
-    /** The launcher placed a sticker made in the app, and says which widget it is (see [Widgets.pin]). */
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Widgets.PLACED) return super.onReceive(context, intent)
-        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val sticker = intent.getStringExtra(Widgets.STICKER)?.let { Sticker.parse(JSONObject(it)) }
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || sticker == null) return
-        SeedStore(context).apply { stickers = stickers + (widgetId to sticker) }
-        Widgets.refreshLater(context, 0)
-    }
-
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        SeedStore(context).apply { stickers = stickers - appWidgetIds.toSet() }
+        SeedStore(context).dropStickers(appWidgetIds.toSet())
+    }
+}
+
+/**
+ * The launcher placed a sticker made in the app, and says which widget it is (see [Widgets.pin]). Apart from the widget's
+ * own receiver, which any app can call, and closed to the others.
+ */
+class StickerPlacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val sticker = intent.getStringExtra(Widgets.STICKER)?.let { runCatching { Sticker.parse(JSONObject(it)) }.getOrNull() }
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || sticker == null) return
+        SeedStore(context).keepSticker(widgetId, sticker)
+        Widgets.refreshLater(context, 0)
     }
 }
 
@@ -200,6 +213,14 @@ object Widgets {
     }
 
     /**
+     * Pixels per dp for a widget of this size: the screen's, or fewer when it is large. Android limits the memory of what
+     * a widget shows, and each one carries its day and its night, upright and on its side.
+     * https://developer.android.com/develop/ui/compose/glance/create-app-widget
+     */
+    fun density(context: Context, widthDp: Float, heightDp: Float): Float =
+        minOf(context.resources.displayMetrics.density, sqrt(MAX_PIXELS / (widthDp * heightDp).coerceAtLeast(1f)))
+
+    /**
      * Asks the launcher to place a widget: a [sticker] made in the app, or the Why when there is none. The system shows
      * its own confirmation, with the widget as it will look. False when the launcher can't.
      * https://developer.android.com/develop/ui/views/appwidgets/discoverability#pin
@@ -207,15 +228,15 @@ object Widgets {
     fun pin(context: Context, sticker: Sticker?, look: Bitmap?): Boolean {
         val manager = AppWidgetManager.getInstance(context)
         val receiver = ComponentName(context, if (sticker != null) TokenWidgetReceiver::class.java else WhyWidgetReceiver::class.java)
-        val preview = look?.let { Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, RemoteViews(context.packageName, R.layout.widget_pin_preview).apply { setImageViewBitmap(R.id.widget_pin_preview, it) }) } }
+        val preview = look?.let { Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, RemoteViews(context.packageName, R.layout.widget_image).apply { setImageViewBitmap(R.id.widget_image, it) }) } }
         // Mutable, so the launcher can add the id of the widget it placed.
         val placed = sticker?.let {
-            PendingIntent.getBroadcast(context, 0, Intent(PLACED).setComponent(receiver).putExtra(STICKER, it.json().toString()), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            PendingIntent.getBroadcast(context, 0, Intent(context, StickerPlacedReceiver::class.java).putExtra(STICKER, it.json().toString()), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         }
         return manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(receiver, preview, placed)
     }
 
-    internal const val PLACED = "com.unchart.STICKER_PLACED"
     internal const val STICKER = "sticker"
     private const val SYMBOL_PX = 192
+    private const val MAX_PIXELS = 600_000f
 }

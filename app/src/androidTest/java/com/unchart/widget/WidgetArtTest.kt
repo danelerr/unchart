@@ -44,13 +44,40 @@ class WidgetArtTest {
         }
     }
 
+    /** Large widgets are drawn with fewer pixels: day and night, upright and on its side, they stay under Android's limit. */
+    @Test fun theyFitInMemory() {
+        val metrics = context.resources.displayMetrics
+        val limit = 6L * metrics.widthPixels * metrics.heightPixels
+        for ((w, h) in listOf(176f to 176f, 240f to 240f, 340f to 170f, 480f to 300f)) {
+            val density = Widgets.density(context, w, h)
+            assertTrue(density <= metrics.density)
+            assertTrue("$w by $h dp", (w * density * h * density * 4).toLong() * 4 < limit)
+        }
+    }
+
+    /** Any app can call a widget's receiver, and storage can be damaged: neither breaks the others. */
+    @Test fun aDamagedStickerDoesNotTakeTheOthers() {
+        val prefs = context.getSharedPreferences("test_damaged", 0)
+        try {
+            prefs.edit().putString("stickers", """{"3":{"shape":"Gone","color":"Mint"},"4":"?","5":{"coin":null,"shape":"Pixel","color":"Mint"}}""").commit()
+            assertEquals(mapOf(5 to Sticker(null, StickerShape.Pixel, StickerColor.Mint)), SeedStore(context, "test_damaged").stickers)
+            prefs.edit().putString("stickers", "not json").commit()
+            assertTrue(SeedStore(context, "test_damaged").stickers.isEmpty())
+        } finally {
+            context.deleteSharedPreferences("test_damaged")
+        }
+    }
+
     /** Each sticker keeps its own token, shape and color; signing out doesn't take them, and neither do old readings. */
     @Test fun stickersAndReadingsAreKept() {
         val store = SeedStore(context, "test_widgets")
         try {
             val mine = Sticker("jupiter-exchange-solana", StickerShape.Pixel, StickerColor.Rose)
             val followed = Sticker(null, StickerShape.Drop, StickerColor.Mint)
-            store.stickers = mapOf(7 to mine, 8 to followed)
+            store.keepSticker(7, mine)
+            store.keepSticker(8, followed)
+            store.keepSticker(9, mine)
+            store.dropStickers(setOf(9))
             store.keepReadings(listOf(coin("solana", 1.0, at = 2000L), coin("bonk", -2.0)))
             store.keepReadings(listOf(coin("solana", 9.0, at = 1500L)))
             store.save(WorldDna.demo(1), null, 1)

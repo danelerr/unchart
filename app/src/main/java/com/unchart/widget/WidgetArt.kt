@@ -20,10 +20,13 @@ import kotlin.math.roundToInt
  * What the widgets look like, drawn on a plain canvas: Unchart's letters and shapes can't be made with RemoteViews. No
  * GPU and no painting of the world, so a widget costs almost nothing and looks at home over any wallpaper.
  */
-class WidgetArt(private val context: Context) {
-    private val dp = context.resources.displayMetrics.density
+class WidgetArt(
+    private val context: Context,
+    /** Pixels per dp of the images it makes: the screen's, or fewer for a large widget (see [Widgets.density]). */
+    private val dp: Float = context.resources.displayMetrics.density,
+) {
 
-    private fun letters(font: Int, size: Float, color: Int, settings: String? = null) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    private fun letters(font: Int, size: Float, color: Int, settings: String? = null) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         typeface = ResourcesCompat.getFont(context, font)
         settings?.let { fontVariationSettings = it }
         textSize = size
@@ -123,18 +126,26 @@ class WidgetArt(private val context: Context) {
         val columns = 56
         val cell = (width - pad * 2) / columns
         val rows = ((height - foot - from) / cell).toInt().coerceIn(0, 56)
-        if (rows >= 3) squares(canvas, coin?.horizon?.takeIf { it.size == columns }, pad, height - foot, cell, rows, ink, accent)
+        val week = coin?.horizon?.takeIf { it.size == columns }
+        if (rows >= 3) squares(canvas, week, pad, height - foot, cell, rows, ink, accent)
 
         if (!short && coin != null) {
             val small = letters(R.font.ibm_plex_mono, 9.5f * dp, quiet)
             val y = height - 12 * dp
             val credit = "Powered by CoinGecko · $time"
-            canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = accent; textAlign = Paint.Align.RIGHT })
-            // "7 days" under the first column, if the credit leaves room for it.
-            if (small.measureText(credit) / 2f + small.measureText("7 days") + 12 * dp < width / 2f - pad) {
+            val gap = 12 * dp
+            val side = small.measureText("7 days")
+            if (week != null && small.measureText(credit) / 2f + side + gap < width / 2f - pad) {
                 canvas.drawText("7 days", pad, y, small)
                 canvas.drawText(credit, width / 2f, y, Paint(small).apply { textAlign = Paint.Align.CENTER })
-            } else canvas.drawText(credit, pad, y, small)
+                canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = accent; textAlign = Paint.Align.RIGHT })
+            } else {
+                // Narrow: the credit first, and "24 h" if there is room left for it.
+                val last = small.measureText("24 h")
+                val both = week != null && small.measureText(credit) + gap + last < width - pad * 2
+                if (both) canvas.drawText("24 h", width - pad, y, Paint(small).apply { color = accent; textAlign = Paint.Align.RIGHT })
+                canvas.write(credit, pad, y, small, width - pad * 2 - if (both) gap + last else 0f)
+            }
         }
         return image
     }

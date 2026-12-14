@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the launcher shows when it asks where to place a widget made in the app: the widget itself. -->
+<!-- A widget drawn as one image. -->
 <ImageView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_pin_preview"
+    android:id="@+id/widget_image"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:contentDescription="@null"

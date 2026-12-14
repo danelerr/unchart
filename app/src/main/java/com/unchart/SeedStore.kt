@@ -136,11 +136,16 @@ class SeedStore(context: Context, name: String = "unchart") {
 
     /** The token stickers on the home screen, by widget id. Kept on sign-out: they are the person's, like the theme. */
     var stickers: Map<Int, Sticker>
-        get() = runCatching {
-            val all = org.json.JSONObject(prefs.getString(KEY_STICKERS, "{}").orEmpty())
-            all.keys().asSequence().mapNotNull { id -> Sticker.parse(all.getJSONObject(id))?.let { id.toInt() to it } }.toMap()
-        }.getOrDefault(emptyMap())
-        set(value) = prefs.edit().putString(KEY_STICKERS, org.json.JSONObject(value.entries.associate { (id, sticker) -> "$id" to sticker.json() }).toString()).apply()
+        get() {
+            val all = runCatching { org.json.JSONObject(prefs.getString(KEY_STICKERS, "{}").orEmpty()) }.getOrNull() ?: return emptyMap()
+            // One at a time: a damaged one doesn't take the others with it.
+            return all.keys().asSequence().mapNotNull { id -> runCatching { Sticker.parse(all.getJSONObject(id))?.let { id.toInt() to it } }.getOrNull() }.toMap()
+        }
+        private set(value) = prefs.edit().putString(KEY_STICKERS, org.json.JSONObject(value.entries.associate { (id, sticker) -> "$id" to sticker.json() }).toString()).apply()
+
+    fun keepSticker(widgetId: Int, sticker: Sticker) = synchronized(SeedStore::class.java) { stickers = stickers + (widgetId to sticker) }
+
+    fun dropStickers(widgetIds: Set<Int>) = synchronized(SeedStore::class.java) { stickers = stickers - widgetIds }
 
     /** Day or night for every painting: following the phone's dark mode, or always one of them. Kept on sign-out. */
     var theme: com.unchart.world.Theme

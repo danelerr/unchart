@@ -18,7 +18,7 @@ object CoinImages {
     fun load(context: Context, url: String, px: Int): Bitmap {
         val folder = File(context.cacheDir, "icons")
         val file = File(folder, MessageDigest.getInstance("SHA-256").digest(url.encodeToByteArray()).joinToString("") { "%02x".format(it) })
-        if (file.exists()) return decoded(file.readBytes(), px)
+        if (file.exists()) runCatching { decoded(file.readBytes(), px) }.onSuccess { return it }.onFailure { file.delete() } // Damaged: read again.
         val bytes = URL(url).openConnection().apply { connectTimeout = 4000; readTimeout = 4000 }.getInputStream().use { it.readBytes() }
         val image = decoded(bytes, px) // Only what is an image is kept.
         runCatching {

@@ -65,6 +65,8 @@
                 android:resource="@xml/widget_token" />
         </receiver>
 
+        <receiver android:name=".widget.StickerPlacedReceiver" android:exported="false" />
+
         <!-- Changes a Token sticker held on the home screen. -->
         <activity
             android:name=".widget.StickerActivity"

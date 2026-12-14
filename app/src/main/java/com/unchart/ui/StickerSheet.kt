@@ -1,10 +1,12 @@
 package com.unchart.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,9 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposePath
@@ -77,7 +79,11 @@ internal fun StickerEditor(
             CoinIcon(coinOf(tokens[i])?.image, 26.dp, name = nameOf(tokens[i]), color = fg)
         }
         LiquidRail(StickerShape.entries.size, sticker.shape.ordinal, { onChange(sticker.copy(shape = StickerShape.entries[it])) }, backdrop, dark, 52.dp, { StickerShape.entries[it].label }, Modifier.fillMaxWidth()) { i ->
-            Canvas(Modifier.size(24.dp)) { drawPath(StickerShape.entries[i].path(size.width).asComposePath(), fg) }
+            // Its outline is made once, not at every frame of the drop passing over it.
+            Spacer(Modifier.size(24.dp).drawWithCache {
+                val path = StickerShape.entries[i].path(size.width).asComposePath()
+                onDrawBehind { drawPath(path, fg) }
+            })
         }
         LiquidRail(StickerColor.entries.size, sticker.color.ordinal, { onChange(sticker.copy(color = StickerColor.entries[it])) }, backdrop, dark, 52.dp, { StickerColor.entries[it].label }, Modifier.fillMaxWidth()) { i ->
             // Its light side also at night, when the sticker's letters wear it: six dark ones would look the same.
@@ -92,26 +98,27 @@ internal fun StickerEditor(
 /** The Token widget as it looks at its usual size, shown [side] wide. */
 @Composable
 internal fun TokenPreview(sticker: Sticker, coin: Coin?, night: Boolean, side: Dp, modifier: Modifier = Modifier) {
-    Drawn(sticker to coin, night, modifier.size(side)) { art, px, logo -> art.token(sticker, coin, logo, px, px, night) }
+    Drawn(listOf(sticker, coin, night), coin?.image, modifier.size(side)) { art, px, logo -> art.token(sticker, coin, logo, px, px, night) }
 }
 
 /** The Why widget, as wide as the space it is given. */
 @Composable
 internal fun WhyPreview(coin: Coin?, night: Boolean, modifier: Modifier = Modifier) {
-    Drawn(coin, night, modifier.fillMaxWidth().aspectRatio(2f), 340.dp) { art, px, logo -> art.why(coin, logo, px, px / 2, night) }
+    Drawn(listOf(coin, night), coin?.image, modifier.fillMaxWidth().aspectRatio(2f), 340.dp) { art, px, logo -> art.why(coin, logo, px, px / 2, night) }
 }
 
-/** A widget's own drawing, made off the main thread. The one before stays until the next is ready. */
+/** A widget's own drawing, made off the main thread each time [what] it shows changes. The one before stays until then. */
 @Composable
-private fun Drawn(what: Any?, night: Boolean, modifier: Modifier, width: Dp = 176.dp, draw: (WidgetArt, Int, android.graphics.Bitmap?) -> android.graphics.Bitmap) {
+private fun Drawn(what: List<Any?>, symbol: String?, modifier: Modifier, width: Dp = 176.dp, draw: (WidgetArt, Int, Bitmap?) -> Bitmap) {
     val context = LocalContext.current.applicationContext
     val px = with(LocalDensity.current) { width.roundToPx() }
-    val coin = remember(what) { what as? Coin ?: (what as? Pair<*, *>)?.second as? Coin }
-    val image by produceState<ImageBitmap?>(null, what, night, px) {
-        value = withContext(Dispatchers.IO) {
-            val logo = coin?.image?.let { runCatching { CoinImages.load(context, it, 192) }.getOrNull() }
-            draw(WidgetArt(context), px, logo).asImageBitmap()
-        }
+    // Read once for each token: a new shape or color draws again with the same symbol.
+    val logo by produceState<Pair<String?, Bitmap?>?>(null, symbol) {
+        value = symbol to withContext(Dispatchers.IO) { symbol?.let { runCatching { CoinImages.load(context, it, 192) }.getOrNull() } }
+    }
+    val image by produceState<ImageBitmap?>(null, what, logo, px) {
+        val ready = logo?.takeIf { it.first == symbol } ?: return@produceState
+        value = withContext(Dispatchers.Default) { draw(WidgetArt(context), px, ready.second).asImageBitmap() }
     }
     Box(modifier) { image?.let { Image(it, contentDescription = null, modifier = Modifier.matchParentSize()) } }
 }

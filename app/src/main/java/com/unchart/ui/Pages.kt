@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -259,7 +260,7 @@ internal fun YouPage(
 
             Text("On your phone", Modifier.padding(top = 18.dp, bottom = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OnPhone("Token", "Make a token sticker for your home screen", fg, Modifier.weight(1f), onSticker) { TokenPreview(Sticker.of(picture.dna), said.coin, dark, 88.dp) }
+                OnPhone("Token", "Make a token sticker for your home screen", fg, Modifier.weight(1f), onSticker) { TokenPreview(remember(picture.dna) { Sticker.of(picture.dna) }, said.coin, dark, 88.dp) }
                 OnPhone("Why", "Add the Why widget to your home screen", fg, Modifier.weight(1.7f), onWhy) { WhyPreview(said.coin, dark) }
                 OnPhone(if (wallpaperSet) "Wallpaper ✓" else "Wallpaper", "Set as wallpaper", fg, Modifier.weight(0.8f), onSetWallpaper) {
                     Box(Modifier.size(54.dp, 88.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, fg.copy(alpha = 0.4f), RoundedCornerShape(12.dp))) {
