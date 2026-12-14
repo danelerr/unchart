@@ -21,6 +21,7 @@ import com.unchart.ui.theme.UnchartTheme
 import com.unchart.wallpaper.UnchartWallpaperService
 import com.unchart.widget.MarketWorker
 import com.unchart.widget.WindowWidgetReceiver
+import com.unchart.world.PaintedWorlds
 import com.unchart.widget.SealWidgetReceiver
 import android.widget.Toast
 
@@ -83,6 +84,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.leaving()
+    }
+
+    /** https://developer.android.com/topic/performance/memory#release */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) PaintedWorlds.trim()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
