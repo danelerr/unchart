@@ -64,12 +64,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    packaging {
-        // Compress dex inside the APK so the test build is small enough to share.
-        dex {
-            useLegacyPackaging = true
-        }
-    }
     buildFeatures {
         compose = true
         buildConfig = true
