@@ -558,8 +558,9 @@ class RainPainter {
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("iTime", timeSeconds)
         shader.setFloatUniform("uRain", weather.rain)
-        val mist = lerp(Color((if (night) dna.palette.atNight() else dna.palette).skyHorizon), PAPER, 0.45f)
-        val light = 0.84f + (1.04f - 0.84f) * weather.light
+        // The world shader's mist: thin paint over paper by day, dim moonlight at night.
+        val mist = if (night) lerp(Color(dna.palette.atNight().skyHorizon), Color(0.46f, 0.53f, 0.68f), 0.25f) else lerp(Color(dna.palette.skyHorizon), PAPER, 0.45f)
+        val light = (0.84f + (1.04f - 0.84f) * weather.light) * if (night) 0.94f else 1f
         shader.setColorUniform("uMist", Color((mist.red * light).coerceAtMost(1f), (mist.green * light).coerceAtMost(1f), (mist.blue * light).coerceAtMost(1f)).toArgb())
     }
 }
