@@ -27,13 +27,15 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
-3. Tap the token (SOL) to follow another one: its 24-hour change sets the weather, its last 7 days draw the far
-   mountains, and the change sweeps across your world from the sun. Search finds any token CoinGecko lists. **Why am I
-   seeing this?** tells you in words, and lets you preview your world if the token fell or rose 2%.
+3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
+   the weather, its last 7 days draw the far mountains, and the change sweeps across your world from the sun.
+   **Why?** tells you in words, and a slider shows the same world on another day, from −4% to +4%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
-   **Widgets** adds *Window* and *Seal* to the home screen (and the lock screen where the phone allows it).
-5. Tap **Register my world**: one approval registers the world to your wallet with
-   Unchart's program on devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it.
+5. On **You**, tap **Register my world**: one approval registers the world to your wallet with Unchart's program on
+   devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it. The *Window* and *Seal* widgets are
+   there too, as they look; tap one to add it (*Seal* also fits the lock screen, where the phone allows it).
+6. On **Days**, tap **Keep today**. Tap a kept day and your whole world goes back to its weather, read from Solana.
+7. The arrow at the top shares the world as an image, with its story or just the painting, or saves it to the gallery.
 
 ---
 
@@ -48,7 +50,7 @@ flowchart LR
     D --> R[AGSL shader]
     X --> R
     R --> A[App] & L[Live wallpaper]
-    A -- Register my world · Save today --> P[Unchart program on Solana]
+    A -- Register my world · Keep today --> P[Unchart program on Solana]
 ```
 
 1. **Your wallet paints it.** Sign one plain-text message with your Seeker wallet (shown before the wallet opens,
@@ -74,8 +76,8 @@ flowchart LR
 4. **Why am I seeing this?** The reason in words, from CoinGecko's numbers: "Sunny, because MON rose 6.2% in the
    last 24 hours: the sun is high and the colors are vivid. This week it's up 12%, so the far mountains end higher
    than they start." Then numbered marks on the painting itself: the sun (today), the far mountains with a dotted
-   line of the token's 7 days, and the seal (your wallet). **What if MON falls 2%, stays flat or rises 2%?** previews
-   your world on that day, with the price it would mean.
+   line of the token's 7 days, and the seal (your wallet). **What if MON had moved…** is a slider from −4%
+   to +4%: let go and your world shows that day, with the price it would mean.
 5. **Day and night.** Every palette has both. By default your world follows the phone's dark mode; Settings can keep
    it always by day or always at night. The market reads the same under the moon: high and bright with northern
    lights on a good day, low behind the fog on a bad one.
@@ -83,8 +85,8 @@ flowchart LR
    6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
 6. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
-   proves on chain that the world's seed came from your signature, and keeps today's reading as its first moment;
-   then "on Solana" shows next to your seal. Every **Save today** after that adds a dated moment. Unchart pays the
+   proves on chain that the world's seed came from your signature, and keeps today's reading as its first day;
+   then "on Solana" shows next to your seal. Every **Keep today** after that adds a dated day. Unchart pays the
    fees. Sign again on another phone and Unchart finds the registration on chain.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
