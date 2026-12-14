@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -103,7 +102,6 @@ fun WorldScreen(
     onMoveToken: (from: Int, to: Int) -> Unit,
 ) {
     val dna = state.dna ?: return
-    val backdrop = rememberLayerBackdrop()
     // Day or night is the person's choice (their phone's dark mode, or Settings), never the signature's.
     val wantNight = state.theme.night(isSystemInDarkTheme())
     val signed = state.demoIndex == null && state.address != null
@@ -171,21 +169,25 @@ fun WorldScreen(
     val sheet = account || state.showingWorld || state.choosingToken || state.askingFreeze || state.frozen != null || state.walletHint != null || state.showingSettings || state.sharing
     val strip = animateFloatAsState(if (controls && !sheet) 1f else 0f, tween(350), label = "strip")
     val shade = animateFloatAsState(if (controls && !sheet && state.tab != Tab.You) 1f else 0f, tween(350), label = "shade")
-    val land by animateColorAsState(
+    val land = animateColorAsState(
         lerp(Color((if (dark) said.picture.dna.palette.atNight() else said.picture.dna.palette).layers.last()), Ink, 0.62f), tween(400), label = "land")
+    // What the glass reads: the painting for the sheets, and for the glass that sits on the darkened land, the painting
+    // already darkened. That darkness never moves there, so while it comes and goes on screen no glass is made again.
+    val backdrop = rememberLayerBackdrop()
+    val shaded = rememberLayerBackdrop { drawContent(); drawRect(shadeOf(land.value, 1f, 1f)) }
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        // In layers of their own: whatever moves elsewhere on the screen doesn't record them again, and the glass, which
+        // reads the painting, isn't made again either.
+        // https://developer.android.com/develop/ui/compose/graphics/draw/modifiers#graphics-modifier
+        Box(Modifier.fillMaxSize().graphicsLayer { }.layerBackdrop(shaded).layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
-            Box(
-                Modifier.fillMaxSize().drawBehind {
-                    val words = shade.value
-                    val tabs = strip.value
-                    if (tabs > 0f) drawRect(Brush.verticalGradient(
-                        0.52f to land.copy(alpha = 0f), 0.70f to land.copy(alpha = 0.58f * words), 0.84f to land.copy(alpha = 0.66f * maxOf(words, tabs * 0.5f)), 1f to land.copy(alpha = 0.86f * tabs)))
-                },
-            )
         }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
+                if (strip.value > 0f) drawRect(shadeOf(land.value, shade.value, strip.value))
+            },
+        )
         Rain(stage)
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null,
             onClickLabel = if (state.justPainted) "Skip" else if (clean) "Show controls" else "View wallpaper",
@@ -213,16 +215,16 @@ fun WorldScreen(
                         onWorld = onShowWorld, onNextSample = onNextDemo, onSwitchWallet = onSwitchWallet, onAbout = onShowSettings, onSignOut = onSignOut)
                 }
                 Presence(if (state.tab == Tab.Today) Unit else null) { _, progress ->
-                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).graphicsLayer(page { progress() * shown() })) {
-                        TodayPage(state, said, backdrop, wallpaperSet, onHowItWorks, onSetWallpaper, onToken, onOpenTokens, onRefresh)
+                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).entering({ progress() * shown() })) {
+                        TodayPage(state, said, shaded, wallpaperSet, onHowItWorks, onSetWallpaper, onToken, onOpenTokens, onRefresh)
                     }
                 }
                 Presence(if (state.tab == Tab.Days) Unit else null) { _, progress ->
-                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).graphicsLayer(page { progress() * shown() })) {
-                        DaysPage(state, said, signed, backdrop, onDay, onAskFreeze, onPaint = { account = true })
+                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).entering({ progress() * shown() })) {
+                        DaysPage(state, said, signed, shaded, onDay, onAskFreeze, onPaint = { account = true })
                     }
                 }
-                Tabs(state.tab, dna, backdrop, Modifier.align(Alignment.BottomCenter).widthIn(max = 300.dp).fillMaxWidth().graphicsLayer(page(shown)), onTab)
+                Tabs(state.tab, dna, shaded, Modifier.align(Alignment.BottomCenter).widthIn(max = 300.dp).fillMaxWidth().entering(shown), onTab)
             }
         }
         if (account && !signed) {
@@ -272,12 +274,13 @@ fun WorldScreen(
     }
 }
 
-/** A page of words and glass: it rises a little and fades in, and leaves the same way. */
-private fun page(progress: () -> Float): GraphicsLayerScope.() -> Unit = {
-    val p = progress().coerceIn(0f, 1f)
-    alpha = p
-    translationY = (1f - p) * 18.dp.toPx()
-}
+/** The land's own color, darker toward the bottom: under the [words] written on it and under the [tabs], 0 to 1 each. */
+private fun shadeOf(land: Color, words: Float, tabs: Float) = Brush.verticalGradient(
+    0.52f to land.copy(alpha = 0f),
+    0.70f to land.copy(alpha = 0.58f * words),
+    0.84f to land.copy(alpha = 0.66f * maxOf(words, tabs * 0.5f)),
+    1f to land.copy(alpha = 0.86f * tabs),
+)
 
 /** Something the person should know, on a strip of glass at the top. It leaves on its own, or with a tap. */
 @Composable
@@ -289,7 +292,7 @@ private fun Notice(message: String, backdrop: Backdrop, dark: Boolean, progress:
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp, vertical = 62.dp), contentAlignment = Alignment.TopCenter) {
         Text(
             message,
-            Modifier.glassPanel(backdrop, dark, radius = 24.dp, tint = 0.66f, layerBlock = page(progress))
+            Modifier.entering(progress).glassPanel(backdrop, dark, radius = 24.dp, tint = 0.66f)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .clickable(role = Role.Button, onClickLabel = "Dismiss", onClick = onGone).padding(horizontal = 18.dp, vertical = 12.dp),
             style = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 20.sp, color = if (dark) Paper else Ink),

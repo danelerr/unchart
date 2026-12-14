@@ -113,7 +113,7 @@ internal fun GlassSheet(
     )
     // Above the navigation bar, and above the keyboard when typing a search.
     Box(Modifier.fillMaxSize().statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
-        GlassPanel(backdrop, dark, Modifier.fillMaxWidth().swallowTaps(), tint = 0.52f, exported = sheetBackdrop, layerBlock = remember(progress) { sheetLayer(progress) }) {
+        GlassPanel(backdrop, dark, Modifier.enteringSheet(progress).fillMaxWidth().swallowTaps(), tint = 0.52f, exported = sheetBackdrop) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontalPadding, vertical = 22.dp)) {
                 content(sheetBackdrop)
             }

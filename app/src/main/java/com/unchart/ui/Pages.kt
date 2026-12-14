@@ -236,7 +236,7 @@ internal fun YouPage(
     val dark = picture.night
     val fg = if (dark) Paper else Ink
     val panel = rememberLayerBackdrop()
-    GlassPanel(backdrop, dark, modifier.fillMaxWidth().swallowTaps(), tint = 0.56f, exported = panel, layerBlock = remember(progress) { sheetLayer(progress) }) {
+    GlassPanel(backdrop, dark, modifier.enteringSheet(progress).fillMaxWidth().swallowTaps(), tint = 0.56f, exported = panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SealMark(picture.dna, 54.dp, color = if (signed) Vermilion else fg.copy(alpha = 0.5f))

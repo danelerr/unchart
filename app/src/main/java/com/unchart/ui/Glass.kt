@@ -21,9 +21,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,7 +85,6 @@ fun Modifier.glassPanel(
     radius: Dp = 32.dp,
     tint: Float = 0.40f,
     exported: LayerBackdrop? = null,
-    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { RoundedRectangle(radius) },
@@ -94,7 +95,6 @@ fun Modifier.glassPanel(
     },
     highlight = { Highlight.Default.copy(alpha = if (dark) 0.6f else 0.9f) },
     shadow = { Shadow(radius = 32.dp, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)) },
-    layerBlock = layerBlock,
     exportedBackdrop = exported,
     onDrawSurface = { drawRect(glassTint(dark, tint)) },
 )
@@ -115,12 +115,11 @@ internal fun GlassPanel(
     radius: Dp = 32.dp,
     tint: Float = 0.40f,
     exported: LayerBackdrop? = null,
-    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Box(modifier) {
-        Box(Modifier.matchParentSize().glassPanel(backdrop, dark, radius, tint, exported, layerBlock))
-        Box(if (layerBlock == null) Modifier else Modifier.graphicsLayer(layerBlock)) { content() }
+        Box(Modifier.matchParentSize().glassPanel(backdrop, dark, radius, tint, exported))
+        content()
     }
 }
 
@@ -278,13 +277,23 @@ fun <T : Any> Presence(target: T?, onGone: () -> Unit = {}, content: @Composable
     shown?.let { content(it) { progress.value } }
 }
 
-/** A sheet rising from the bottom edge: it grows from 94% and fades in, with the spring's small overshoot. */
-fun sheetLayer(progress: () -> Float): GraphicsLayerScope.() -> Unit = {
+/**
+ * How glass comes and goes: it fades in, rises and grows [from] a little smaller, with the spring's small overshoot.
+ * It moves as a finished image. Moved as a layer, its place would change and the library would blur the world behind
+ * it again on every frame (a POCO X3 NFC spent 30 to 45 ms of GPU on each while a sheet opened).
+ */
+fun Modifier.entering(progress: () -> Float, rise: Dp = 18.dp, from: Float = 1f): Modifier = graphicsLayer {
+    alpha = progress().coerceIn(0f, 1f)
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}.drawWithContent {
     val p = progress()
-    alpha = p.coerceIn(0f, 1f)
-    val s = lerp(0.94f, 1f, p)
-    scaleX = s
-    scaleY = s
-    translationY = (1f - p) * 56.dp.toPx()
-    transformOrigin = TransformOrigin(0.5f, 1f)
-}
+    val away = (1f - p) * rise.toPx()
+    val grown = lerp(from, 1f, p)
+    withTransform({
+        translate(top = away)
+        scale(grown, grown, Offset(size.width / 2f, size.height))
+    }) { this@drawWithContent.drawContent() }
+}.graphicsLayer { } // What moves, in a layer of its own: made once.
+
+/** A sheet, rising from the bottom edge. */
+fun Modifier.enteringSheet(progress: () -> Float): Modifier = entering(progress, rise = 56.dp, from = 0.94f)
