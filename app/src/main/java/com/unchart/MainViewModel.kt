@@ -3,7 +3,6 @@ package com.unchart
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
@@ -377,8 +376,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * One tap, one wallet session: Seeker Connect's transact authorizes (or reuses the authorization) and signs
      * in the same session, so the wallet opens once and asks for both in a row.
+     *
+     * It runs in the ViewModel, like Solana Mobile's sample, so Android recreating the screen behind the wallet loses
+     * nothing: https://github.com/solana-mobile/solana-kotlin-compose-scaffold
      */
-    fun paint(host: ComponentActivity) = host.lifecycleScope.launch {
+    fun paint(host: ComponentActivity) = viewModelScope.launch {
         perform {
             val (address, signed) = seekerConnect.transact(host) { auth ->
                 val account = auth.accounts.first().address
@@ -410,7 +412,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Freezes the moment on Solana: the wallet signs, Unchart's sponsor pays, the program keeps it. */
-    fun freeze(host: ComponentActivity) = host.lifecycleScope.launch {
+    fun freeze(host: ComponentActivity) = viewModelScope.launch {
         val state = _uiState.value
         val address = state.address ?: return@launch
         val coin = state.coin ?: return@launch
@@ -503,7 +505,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Another wallet: sign out, then connect again. With no wallet remembered, Android opens the wallet chooser
      * (unless a wallet was set to always open), so Phantom, Solflare or Seed Vault can be picked.
      */
-    fun switchWallet(host: ComponentActivity) = host.lifecycleScope.launch {
+    fun switchWallet(host: ComponentActivity) = viewModelScope.launch {
         forget()
         paint(host).join()
     }

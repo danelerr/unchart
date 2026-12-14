@@ -95,10 +95,11 @@ object FreezeClient {
         signTransaction: suspend (ByteArray) -> ByteArray,
     ): Frozen {
         val ownerKey = SolanaPublicKey.from(owner)
-        val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), ownerKey.bytes), PROGRAM).getOrThrow()
-        val index = withContext(Dispatchers.IO) { momentCount(world.base58()) }
-        val indexBytes = le(4) { putInt(index) }
-        val moment = ProgramDerivedAddress.find(listOf("moment".encodeToByteArray(), ownerKey.bytes, indexBytes), PROGRAM).getOrThrow()
+        val (world, index, moment) = withContext(Dispatchers.IO) {
+            val world = ProgramDerivedAddress.find(listOf("world".encodeToByteArray(), ownerKey.bytes), PROGRAM).getOrThrow()
+            val index = momentCount(world.base58())
+            Triple(world, index, ProgramDerivedAddress.find(listOf("moment".encodeToByteArray(), ownerKey.bytes, le(4) { putInt(index) }), PROGRAM).getOrThrow())
+        }
 
         val freeze = TransactionInstruction(
             PROGRAM,
