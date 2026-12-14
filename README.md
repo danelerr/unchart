@@ -237,7 +237,9 @@ and the way Google's own Pixel wallpapers work:
 
 Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, normal thermal state): following another token, 119
 frames, 1.7 % late; going to Days, 121 frames, 4 % late; opening You for the first time, when it paints the widgets'
-previews, 119 frames, 13 % late (3 % after that). At rest, the app and the wallpaper draw no frames, and a test keeps it that way
+previews, 119 frames, 13 % late (3 % after that). On a POCO X3 NFC (Adreno 618, a 2020 mid-range phone), from
+the tap to the new world takes about 1.2 s; while the change sweeps across the screen a new frame is shown every 8.3 ms,
+the screen's own 120 Hz (worst frame 9 to 25 ms over five tokens). At rest, the app and the wallpaper draw no frames, and a test keeps it that way
 (`WorldStageTest.aScreenAtRestStaysAtRest`).
 
 ## Design
