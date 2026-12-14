@@ -94,7 +94,9 @@ object PaintedWorlds {
                 drawRect(0f, top.toFloat(), w.toFloat(), bottom.toFloat(), paint)
             }
         }
+        // Joined into one, and the parts given back at once: the collector doesn't hurry for GPU memory.
         return image(w, h) { bands.forEachIndexed { i, band -> drawBitmap(band, 0f, (h * i / count).toFloat(), null) } }
+            .also { bands.forEach(Bitmap::recycle) }
     }
 
     private fun image(width: Int, height: Int, draw: Canvas.() -> Unit): Bitmap {
