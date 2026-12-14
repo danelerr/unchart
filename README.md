@@ -334,7 +334,7 @@ upgradeable loader by script.
 
 Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dapp-store/submit-new-app):
 
-- a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.2;
+- a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.3;
 - [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, seven 1080×1920 screenshots and the listing
   text ([`publishing/listing.md`](publishing/listing.md));
 - [privacy policy](https://unchart.parmelia.workers.dev/privacy) and
