@@ -1,6 +1,5 @@
 package com.unchart.ui
 
-import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -20,10 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.kyant.backdrop.Backdrop
 import com.unchart.Tab
 import com.unchart.chain.Day
@@ -58,7 +54,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
-import com.unchart.market.railOf
 import com.unchart.market.MarketWeather
 import com.unchart.world.PaintedWorlds
 import com.unchart.world.Picture
@@ -129,24 +124,6 @@ fun WorldScreen(
             // Shows what the signature made, or the explanation the first time.
             onShown = { if (latest.justPainted && stage.said.picture.dna == latest.dna) onRevealDone() },
         )
-    }
-    // Ready before they are asked for: resting on Today, the worlds of the other tokens on the main screen are painted
-    // quietly, so a tap starts the change at once. Any touch that changes something stops it, between two bands.
-    val rail = railOf(state.myTokens.map { it.id }, state.coin?.id)
-    val resting = state.tab == Tab.Today && !covered && !state.justPainted && !state.showingGuide && stage.paintings.singleOrNull()?.effect == Effect.None
-    val power = LocalContext.current.getSystemService(PowerManager::class.java)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(resting, state.coin?.id, rail, state.tokens, wantNight, dna) {
-        if (!resting || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return@LaunchedEffect
-        // Only while the app is in front: leaving it stops this too.
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(1200)
-            for (id in rail) {
-                val coin = state.tokens.find { it.id == id }?.takeIf { it.id != state.coin?.id } ?: continue
-                PaintedWorlds.paint(Picture.today(dna, coin, signed, state.seeker?.isGenesis == true, wantNight), screen.width, screen.height)
-                delay(150)
-            }
-        }
     }
     // What the words describe is what the landscape shows: both change together.
     val said = stage.said
