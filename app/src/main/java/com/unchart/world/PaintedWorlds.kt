@@ -2,14 +2,7 @@ package com.unchart.world
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.ColorSpace
-import android.graphics.HardwareRenderer
 import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.RenderNode
-import android.hardware.HardwareBuffer
-import android.media.Image
-import android.media.ImageReader
 import android.util.LruCache
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
@@ -57,9 +50,9 @@ data class Picture(
  *
  * - It is painted in bands, one after another. They go through the same render thread as the screen, which takes its
  *   own frames in between: no frame waits for a whole watercolor (measured on a POCO X3 NFC with the screen moving at
- *   120 Hz: painted whole it holds a frame for 50 ms; in eight bands, 15). One HardwareRenderer draws them all into an ImageReader, the way Android documents for
- *   rendering to an image: each band is a single turn of that thread.
- *   https://developer.android.com/guide/topics/renderscript/migrate#image-blur-renderscript
+ *   120 Hz: painted whole it holds a frame for 50 ms; in eight bands, 15).
+ * - Every band is made with Android's own call for it. Rendering them into an ImageReader was a little faster on the
+ *   POCO and left the Galaxy S23 without a picture.
  * - It is an image, not a layer: it survives leaving the app, when Android drops the layers of hidden windows. Coming
  *   back shows it at once instead of painting the world again.
  *
@@ -97,41 +90,21 @@ object PaintedWorlds {
         painter.update(picture.dna, picture.weather.copy(rain = 0f), w.toFloat(), h.toFloat(), 0f,
             picture.genesis, picture.week?.toFloatArray(), picture.sealed, picture.night)
         val band = (h + BANDS - 1) / BANDS
-        val reader = ImageReader.newInstance(w, band, PixelFormat.RGBA_8888, BANDS + 1,
-            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
-        val renderer = HardwareRenderer()
-        val images = ArrayList<Image>(BANDS)
         val bands = ArrayList<Bitmap>(BANDS)
         try {
-            val node = RenderNode("world").apply { setPosition(0, 0, w, band) }
-            renderer.setSurface(reader.surface)
-            renderer.setContentRoot(node)
-            renderer.start()
             for (top in 0 until h step band) {
                 currentCoroutineContext().ensureActive()
-                node.beginRecording().apply {
+                bands += image(w, band) {
                     translate(0f, -top.toFloat())
                     drawRect(0f, top.toFloat(), w.toFloat(), (top + band).toFloat(), paint)
                 }
-                node.endRecording()
-                renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
-                val image = checkNotNull(reader.acquireNextImage()) { "no band" }
-                images += image
-                // Waits here, on this thread, for the GPU to finish it. The render thread goes on with the screen.
-                image.fence.use { if (it.isValid) it.awaitForever() }
-                bands += checkNotNull(image.hardwareBuffer).use { checkNotNull(Bitmap.wrapHardwareBuffer(it, SRGB)) }
             }
             return image(w, h) { bands.forEachIndexed { i, part -> drawBitmap(part, 0f, (band * i).toFloat(), null) } }
         } finally {
             // Given back at once: the collector doesn't hurry for GPU memory.
             bands.forEach(Bitmap::recycle)
-            images.forEach(Image::close)
-            renderer.destroy()
-            reader.close()
         }
     }
-
-    private val SRGB = ColorSpace.get(ColorSpace.Named.SRGB)
 
     private fun image(width: Int, height: Int, draw: Canvas.() -> Unit): Bitmap {
         val picture = android.graphics.Picture()
