@@ -239,13 +239,13 @@ object Widgets {
                 if (kind !in kinds) continue
                 val k = imageKey(world, kind)
                 if (images.containsKey(k)) continue
-                // Only the latest painting of each kind is kept: older ones of that kind go, the other kind stays.
-                images.keys.removeAll { it.startsWith("$kind|") }
                 images[k] = WorldSnapshot.render(
                     world.dna, world.weather, w, h,
                     genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = kind == "window" && world.signed,
                     night = world.night,
                 )
+                // Only the latest painting of each kind is kept. The one before goes once this one is ready.
+                images.keys.removeAll { it.startsWith("$kind|") && it != k }
             }
         }
     }
