@@ -1,5 +1,6 @@
 package com.unchart.ui
 
+import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +55,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
+import com.unchart.market.railOf
 import com.unchart.market.MarketWeather
 import com.unchart.world.PaintedWorlds
 import com.unchart.world.Picture
@@ -124,6 +127,20 @@ fun WorldScreen(
             onShown = { if (latest.justPainted && stage.said.picture.dna == latest.dna) onRevealDone() },
         )
     }
+    // Ready before they are asked for: resting on Today, the worlds of the other tokens on the main screen are painted
+    // quietly, so a tap starts the change at once. Any touch that changes something stops it, between two bands.
+    val rail = railOf(state.myTokens.map { it.id }, state.coin?.id)
+    val resting = state.tab == Tab.Today && !covered && !state.justPainted && !state.showingGuide && stage.paintings.singleOrNull()?.effect == Effect.None
+    val power = LocalContext.current.getSystemService(PowerManager::class.java)
+    LaunchedEffect(resting, state.coin?.id, rail, state.tokens, wantNight, dna) {
+        if (!resting || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return@LaunchedEffect
+        delay(1200)
+        for (id in rail) {
+            val coin = state.tokens.find { it.id == id }?.takeIf { it.id != state.coin?.id } ?: continue
+            PaintedWorlds.paint(Picture.today(dna, coin, signed, state.seeker?.isGenesis == true, wantNight), screen.width, screen.height)
+            delay(150)
+        }
+    }
     // What the words describe is what the landscape shows: both change together.
     val said = stage.said
     val coin = said.coin
@@ -158,7 +175,7 @@ fun WorldScreen(
         }
     }
     // Whether the live wallpaper is already Unchart's, asked again each time the app comes back (from the picker, say).
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var wallpaperSet by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         wallpaperSet = android.app.WallpaperManager.getInstance(context).wallpaperInfo?.packageName == context.packageName
