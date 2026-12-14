@@ -102,10 +102,21 @@ float horizonRidge(float x01, float4 r) {
     return r.x + r.y * 1.25 * ((week - 0.5) * 2.0) + detail * 0.018;
 }
 
+// How wide a wash's edge is: far ones bleed softly into the sky, near ones dried hard.
+float softness(float k) {
+    return mix(0.018, 0.0035, k / 3.0) * mix(0.6, 1.6, uHand.w);
+}
+
+// Below its edge a wash is opaque: whatever was painted behind it can't be seen, so it isn't painted. The margin is
+// the widest the edge can get (see the bleed in paintLayer).
+bool covers(float h, float y, float k) {
+    return h - y > softness(k) * 1.85;
+}
+
 float3 paintLayer(float3 col, float2 q, float2 fc, float h, float3 pigment, float k, float haze, float3 mistCol) {
     // Far washes were laid wet on wet: their edge bleeds softly into the sky. Near ones dried with a hard edge.
     float near = k / 3.0;
-    float soft = mix(0.018, 0.0035, near) * mix(0.6, 1.6, uHand.w);
+    float soft = softness(k);
     float bleed = (vnoise(float2(q.x * 38.0 + k * 7.0, q.y * 6.0)) - 0.5) * soft * 1.6;
     float inside = smoothstep(-soft * 0.3, soft, h - q.y + bleed);
     if (inside <= 0.0) {
@@ -176,105 +187,122 @@ float3 world(float2 fragCoord) {
     bool coast = uLand == 1.0;
     bool dunes = uLand == 2.0;
     float pick = fract(uNoise.x * 0.713 + uNoise.y * 0.291);
-    float3 col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
-    // A wet-on-wet glow behind the land, warmer and wider the brighter the day.
-    float glow = 1.0 - smoothstep(0.0, 0.38, abs(q.y - 0.62 + w.x * 0.08));
-    // At night the glow is the palette's own horizon, brightened, so every family keeps its color under the moon.
-    col = mix(col, night ? min(skyHor * 1.55 + 0.06, float3(1.0)) : float3(1.0, 0.70, 0.52), glow * (night ? 0.3 : 0.23) * uLight);
-    if (night) {
-        // A ribbon of aurora, painted wet into the sky, only on a good day: at night it is how the market says "up".
-        float arc = 0.84 + 0.09 * sin(6.0 * q.x + uNoise.y) + w.y * 0.08;
-        float ribbon = exp(-abs(q.y - arc) * 16.0) * (0.6 + 0.4 * vnoise(q * float2(90.0, 1.2)));
-        col += float3(0.13, 0.46, 0.44) * ribbon * (1.0 - 0.55 * uMist) * smoothstep(0.9, 1.0, uLight);
-    }
-    col *= 0.92 + 0.16 * fbm4(q * float2(1.4, 2.8) + uNoise * 0.5);
+    // Painted from the front: where the water or the nearest wash is opaque, nothing behind it is computed. The picture
+    // is the same, for a fraction of the work (the land covers about half the screen).
+    bool third = uLayers > 3.5 || coast || dunes;
+    float h3 = coast ? -1.0 : dunes
+        ? ridgeHeight(q.x * 0.42 + 11.0, uRidge3, 0.0) - 0.05
+        : ridgeHeight(q.x, uRidge3, uSharp.w);
+    float wl = coast ? 0.36 : uRidge3.x - uRidge3.y - 0.02;
+    bool sea = uWater > 0.5 && q.y + w.y * 0.006 < wl - 0.004;
+    bool front = sea || covers(h3, q.y, 3.0);
 
-    float star = step(0.9965, hash12(floor(fc * 0.5))) * smoothstep(0.55, 0.95, q.y) * uNight;
-    col = mix(col, paper, star * 0.8);
-
-    float2 sp = float2(uSunPos.x * aspect, uSunPos.y);
-    float d = length(q - sp);
-    float halo = exp(-max(d - uSunR, 0.0) / (uSunR * 1.8));
-    col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight);
-    float dd = d + w.x * 0.009 + (vnoise(q * 26.0 + uNoise) - 0.5) * 0.008;
-    float disk = 1.0 - smoothstep(uSunR - 0.004, uSunR + 0.001, dd);
-    if (disk > 0.0) {
-        float pool = smoothstep(uSunR * 0.5, uSunR, dd);
-        // The pigment's grain, turned and bent so it never lines up with the screen: aligned noise reads as pixels.
-        float2 t = float2(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) + w * 0.06;
-        float grains = 0.6 * vnoise(t * 120.0) + 0.4 * vnoise(t.yx * 230.0 + 7.0);
-        float3 diskCol = sunCol * mix(1.08, 0.80, pool) * (0.92 + 0.14 * grains) * (0.9 + 0.2 * fbm4(t * 22.0));
-        // On a strong day the sun burns orange: the clearest sign that the token is up.
-        if (!night) diskCol = mix(diskCol, float3(1.0, 0.54, 0.31), smoothstep(0.84, 0.99, uLight) * 0.78);
-        col = mix(col, diskCol, disk);
-    }
-    // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
-    float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
-    float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
-    col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
-
-    float cn = uCloudStyle > 0.5
-        ? fbm4(float2(q.x * 0.6 + iTime * 0.004 + uNoise.x, q.y * 14.0 + uNoise.y))
-        : fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
-    float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
-    float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
-    float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
-    col = mix(col, night ? mix(skyHor, float3(0.62, 0.67, 0.80), 0.22) : mix(paper, skyTop, 0.25), cloud * (night ? 0.6 : 0.85));
-    col *= 1.0 - 0.06 * cloudEdge * cloudMask;
-
-    // The far ridge is the week of the token you follow (when there is one).
-    float h0 = uHorizonMix > 0.5 ? horizonRidge(q.x / aspect, uRidge0) : ridgeHeight(q.x, uRidge0, uSharp.x);
-    float h1;
-    float h2 = 0.0;
-    float h3;
     float x01 = q.x / aspect;
-    if (coast) {
-        // A headland on one side, the open sea on the other. The week is a distant coast across the water.
-        float side = pick < 0.5 ? x01 : 1.0 - x01;
-        float land = 1.0 - smoothstep(0.30, 0.78, side + w.x * 0.1);
-        h0 = 0.47 + (h0 - 0.55) * 0.55;
-        h1 = mix(0.36, ridgeHeight(q.x, uRidge1, max(uSharp.y, 0.5)) + 0.04, land);
-        h2 = mix(0.34, ridgeHeight(q.x, uRidge2, uSharp.z) + 0.01, land * 0.85);
-        h3 = -1.0;
-    } else if (dunes) {
-        // Long dunes, softer and wider than mountains, from the same ridges.
-        h0 = 0.53 + (h0 - 0.55) * 0.75;
-        h1 = ridgeHeight(q.x * 0.55 + 3.0, uRidge1, 0.0) - 0.035;
-        h2 = ridgeHeight(q.x * 0.5 + 7.0, uRidge2, 0.0) - 0.04;
-        h3 = ridgeHeight(q.x * 0.42 + 11.0, uRidge3, 0.0) - 0.05;
-    } else {
-        h1 = ridgeHeight(q.x, uRidge1, uSharp.y);
-        h2 = uLayers > 3.5 ? ridgeHeight(q.x, uRidge2, uSharp.z) : 0.0;
-        h3 = ridgeHeight(q.x, uRidge3, uSharp.w);
+    float h0 = 0.0;
+    float h1 = 0.0;
+    float h2 = 0.0;
+    if (!front) {
+        // The far ridge is the week of the token you follow (when there is one).
+        h0 = uHorizonMix > 0.5 ? horizonRidge(x01, uRidge0) : ridgeHeight(q.x, uRidge0, uSharp.x);
+        if (coast) {
+            // A headland on one side, the open sea on the other. The week is a distant coast across the water.
+            float side = pick < 0.5 ? x01 : 1.0 - x01;
+            float land = 1.0 - smoothstep(0.30, 0.78, side + w.x * 0.1);
+            h0 = 0.47 + (h0 - 0.55) * 0.55;
+            h1 = mix(0.36, ridgeHeight(q.x, uRidge1, max(uSharp.y, 0.5)) + 0.04, land);
+            h2 = mix(0.34, ridgeHeight(q.x, uRidge2, uSharp.z) + 0.01, land * 0.85);
+        } else if (dunes) {
+            // Long dunes, softer and wider than mountains, from the same ridges.
+            h0 = 0.53 + (h0 - 0.55) * 0.75;
+            h1 = ridgeHeight(q.x * 0.55 + 3.0, uRidge1, 0.0) - 0.035;
+            h2 = ridgeHeight(q.x * 0.5 + 7.0, uRidge2, 0.0) - 0.04;
+        } else {
+            h1 = ridgeHeight(q.x, uRidge1, uSharp.y);
+            h2 = uLayers > 3.5 ? ridgeHeight(q.x, uRidge2, uSharp.z) : 0.0;
+        }
     }
+    bool middle = front || (third && covers(h2, q.y, 2.0));
+    bool back = middle || covers(h1, q.y, 1.0);
+    bool far = back || covers(h0, q.y, 0.0);
+    float2 sp = float2(uSunPos.x * aspect, uSunPos.y);
+
+    float3 col = float3(0.0);
+    if (!far) {
+        col = mix(skyHor, skyTop, smoothstep(0.38, 1.0, q.y));
+        // A wet-on-wet glow behind the land, warmer and wider the brighter the day.
+        float glow = 1.0 - smoothstep(0.0, 0.38, abs(q.y - 0.62 + w.x * 0.08));
+        // At night the glow is the palette's own horizon, brightened, so every family keeps its color under the moon.
+        col = mix(col, night ? min(skyHor * 1.55 + 0.06, float3(1.0)) : float3(1.0, 0.70, 0.52), glow * (night ? 0.3 : 0.23) * uLight);
+        if (night) {
+            // A ribbon of aurora, painted wet into the sky, only on a good day: at night it is how the market says "up".
+            float arc = 0.84 + 0.09 * sin(6.0 * q.x + uNoise.y) + w.y * 0.08;
+            float ribbon = exp(-abs(q.y - arc) * 16.0) * (0.6 + 0.4 * vnoise(q * float2(90.0, 1.2)));
+            col += float3(0.13, 0.46, 0.44) * ribbon * (1.0 - 0.55 * uMist) * smoothstep(0.9, 1.0, uLight);
+        }
+        col *= 0.92 + 0.16 * fbm4(q * float2(1.4, 2.8) + uNoise * 0.5);
+
+        float star = step(0.9965, hash12(floor(fc * 0.5))) * smoothstep(0.55, 0.95, q.y) * uNight;
+        col = mix(col, paper, star * 0.8);
+
+        float d = length(q - sp);
+        float halo = exp(-max(d - uSunR, 0.0) / (uSunR * 1.8));
+        col = mix(col, mix(col, sunCol, 0.6), halo * 0.45 * uLight);
+        float dd = d + w.x * 0.009 + (vnoise(q * 26.0 + uNoise) - 0.5) * 0.008;
+        float disk = 1.0 - smoothstep(uSunR - 0.004, uSunR + 0.001, dd);
+        if (disk > 0.0) {
+            float pool = smoothstep(uSunR * 0.5, uSunR, dd);
+            // The pigment's grain, turned and bent so it never lines up with the screen: aligned noise reads as pixels.
+            float2 t = float2(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) + w * 0.06;
+            float grains = 0.6 * vnoise(t * 120.0) + 0.4 * vnoise(t.yx * 230.0 + 7.0);
+            float3 diskCol = sunCol * mix(1.08, 0.80, pool) * (0.92 + 0.14 * grains) * (0.9 + 0.2 * fbm4(t * 22.0));
+            // On a strong day the sun burns orange: the clearest sign that the token is up.
+            if (!night) diskCol = mix(diskCol, float3(1.0, 0.54, 0.31), smoothstep(0.84, 0.99, uLight) * 0.78);
+            col = mix(col, diskCol, disk);
+        }
+        // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
+        float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
+        float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
+        col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
+
+        float cn = uCloudStyle > 0.5
+            ? fbm4(float2(q.x * 0.6 + iTime * 0.004 + uNoise.x, q.y * 14.0 + uNoise.y))
+            : fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
+        float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
+        float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
+        float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
+        col = mix(col, night ? mix(skyHor, float3(0.62, 0.67, 0.80), 0.22) : mix(paper, skyTop, 0.25), cloud * (night ? 0.6 : 0.85));
+        col *= 1.0 - 0.06 * cloudEdge * cloudMask;
+    }
+
     float haze = 0.18 + 0.5 * uMist;
-    col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
-    col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
+    if (!back) col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
+    if (!middle) col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
     // Some valleys grow a line of firs along the middle ridge; the signature decides.
     bool firs = !coast && !dunes && uTrees > 0.35;
-    if (firs && q.y > h1 - 0.004 && q.y < h1 + 0.035) {
+    if (firs && !middle && q.y > h1 - 0.004 && q.y < h1 + 0.035) {
         float trees = fir(float2(q.x * 94.0, (q.y - h1) / 0.035), uNoise.x, uTrees);
         col = mix(col, mix(float3(uL1.rgb), mistCol, haze * 0.65), trees * 0.87);
     }
-    if (uLayers > 3.5 || coast || dunes) {
+    if (third && !front) {
         col = paintLayer(col, q, fc, h2, float3(uL2.rgb), 2.0, haze * 0.3, mistCol);
     }
 
-    float mn = fbm4(float2(q.x * 1.2 - iTime * 0.012, q.y * 7.0 + uNoise.y));
-    float low = coast ? 0.30 : h3;
-    float band = smoothstep(low, max(low + 0.01, h1), q.y) * (1.0 - smoothstep(h1, max(h0 + 0.1, h1 + 0.01), q.y));
-    float mistField = band * (0.25 + 0.75 * mn) * (0.2 + uMist);
-    col = mix(col, mistCol, clamp(mistField * 0.9, 0.0, 0.9));
+    if (!front) {
+        float mn = fbm4(float2(q.x * 1.2 - iTime * 0.012, q.y * 7.0 + uNoise.y));
+        float low = coast ? 0.30 : h3;
+        float band = smoothstep(low, max(low + 0.01, h1), q.y) * (1.0 - smoothstep(h1, max(h0 + 0.1, h1 + 0.01), q.y));
+        float mistField = band * (0.25 + 0.75 * mn) * (0.2 + uMist);
+        col = mix(col, mistCol, clamp(mistField * 0.9, 0.0, 0.9));
+    }
 
-    col = paintLayer(col, q, fc, h3, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
+    if (!sea) col = paintLayer(col, q, fc, h3, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
 
-    if (firs && q.y > h3 - 0.005 && q.y < h3 + 0.11) {
+    if (firs && !sea && q.y > h3 - 0.005 && q.y < h3 + 0.11) {
         float cluster = 0.36 + 0.64 * smoothstep(0.06, 0.48, abs(uv.x - 0.5));
         float trees = fir(float2(q.x * 38.0, (q.y - h3) / (0.10 * cluster)), uNoise.y, uTrees);
         col = mix(col, float3(uL3.rgb) * (0.94 + 0.12 * w.y), trees);
     }
     if (uWater > 0.5) {
-        float wl = coast ? 0.36 : uRidge3.x - uRidge3.y - 0.02;
         if (q.y < wl + 0.01) {
             float t = clamp((wl - q.y) / wl, 0.0, 1.0);
             float3 near = float3(coast ? uL2.rgb : uL3.rgb);

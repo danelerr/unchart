@@ -68,6 +68,9 @@ class Painting(val scene: Scene, bands: Int = 0) {
     var effect by mutableStateOf(Effect.None)
     /** How far the effect has gone, 0 to 1. Read only while drawing. */
     var progress by mutableFloatStateOf(0f)
+    /** The bands on the GPU. They belong to the painting: it is painted in one place, out of sight, and shown in another. */
+    internal val surface = PaintingSurface()
+
     /** For [Effect.Sweep]: the picture taking this one's place. The front starts at its sun. */
     var next: Picture? = null
 }
@@ -103,6 +106,16 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
     /** From back to front. */
     var paintings by mutableStateOf(if (newWorld) emptyList() else listOf(Painting(first, BANDS).apply { effect = Effect.Develop }))
         private set
+
+    /**
+     * The next painting while it is being painted. It is drawn behind everything, outside what the glass refracts (see
+     * [Upcoming]): a band added here costs that band, not every piece of glass on screen again.
+     */
+    var coming by mutableStateOf<Painting?>(null)
+        private set
+
+    /** The shaders of this stage, compiled once and shared by the paintings that pass through it. */
+    internal val brushes by lazy { Brushes() }
 
     /** The scene the words and the glass go with. It waits for the landscape: never ahead of the new painting. */
     var said by mutableStateOf(first)
@@ -153,11 +166,12 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
             hurry = { skipped || wanted()?.let { it.picture != next.picture } == true }
             val before = old.scene
             val same = before.coin?.id == next.coin?.id && before.preview == next.preview && before.day == next.day && before.picture.night == next.picture.night
+            paint(new)
             old.next = next.picture
             old.progress = 0f
             old.effect = if (same) Effect.Fade else Effect.Sweep
             paintings = listOf(new, old)
-            paint(new)
+            coming = null
             // New words lay the glass panel out again, so they change just before the front starts, while nothing moves.
             // From day to night the glass itself changes: that waits until the front is over it.
             if (before.picture.night == next.picture.night) {
@@ -178,7 +192,6 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
     private suspend fun arrive(old: Painting?, new: Painting, signature: Boolean) = coroutineScope {
         new.effect = Effect.Reveal
         new.progress = 0f
-        paintings = listOfNotNull(old, new)
         if (signature) {
             intro = 0f
             val painted = launch { paint(new) }
@@ -186,11 +199,14 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
             painted.join()
             // The intro's paper covers everything here, so the old world leaves unseen.
             paintings = listOf(new)
+            coming = null
             said = new.scene
             launch { play(1900) { intro = SEAL_FORMED + (1f - SEAL_FORMED) * it } }
         } else {
             intro = 1f
             paint(new)
+            paintings = listOfNotNull(old, new)
+            coming = null
             said = new.scene
             old?.let { it.progress = 0f; it.effect = Effect.Fade }
         }
@@ -202,6 +218,7 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
     }
 
     private suspend fun paint(painting: Painting) {
+        coming = painting
         while (painting.bands < BANDS) withFrameNanos { painting.bands++ }
     }
 

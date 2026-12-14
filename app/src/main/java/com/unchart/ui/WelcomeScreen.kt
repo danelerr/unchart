@@ -61,6 +61,7 @@ fun WelcomeScreen(
     val top = if (night) Paper else Ink
     var signing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
+        Upcoming(stage)
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
         }

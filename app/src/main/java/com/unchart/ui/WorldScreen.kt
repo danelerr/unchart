@@ -170,6 +170,7 @@ fun WorldScreen(
         lerp(Color((if (dark) said.picture.dna.palette.atNight() else said.picture.dna.palette).layers.last()), Ink, 0.62f), tween(400), label = "land")
 
     Box(Modifier.fillMaxSize()) {
+        Upcoming(stage)
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
             Box(

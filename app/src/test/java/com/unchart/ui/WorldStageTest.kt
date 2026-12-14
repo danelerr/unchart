@@ -52,6 +52,7 @@ class WorldStageTest {
         suspend fun settle() = frames(1000)
         fun assertAtRest(scene: Scene) {
             assertEquals("one painting on screen", 1, stage.paintings.size)
+            assertEquals("none on the way", null, stage.coming)
             val painting = stage.paintings.single()
             assertEquals(Effect.None, painting.effect)
             assertEquals("painted whole", BANDS, painting.bands)
@@ -162,7 +163,8 @@ class WorldStageTest {
         screen.asked = bonk
         screen.frames(BANDS - 2)
         assertSame("still painting out of sight", before, screen.stage.said)
-        assertEquals(2, screen.stage.paintings.size)
+        assertEquals("the one on screen is alone until the next is whole", 1, screen.stage.paintings.size)
+        assertEquals(bonk.picture, screen.stage.coming?.scene?.picture)
         screen.frames(8)
         assertSame("the sweep starts with its words", bonk, screen.stage.said)
         assertEquals(Effect.Sweep, screen.stage.paintings.last().effect)
