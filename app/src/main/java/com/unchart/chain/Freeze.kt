@@ -119,7 +119,7 @@ object FreezeClient {
 
         val signed = signTransaction(Transaction(message).serialize())
         val txSignature = withContext(Dispatchers.IO) { submit(signed) }
-        return Frozen(txSignature, index, "${coin.symbol} ${"%+.1f".format(coin.change24h)}% · ${mood.label}", mood)
+        return Frozen(txSignature, index, "${coin.symbol} ${"%+.1f".format(java.util.Locale.ENGLISH, coin.change24h)}% · ${mood.label}", mood)
     }
 
     /** Native Ed25519 program data: one signature, all offsets inside this instruction (index u16::MAX). */

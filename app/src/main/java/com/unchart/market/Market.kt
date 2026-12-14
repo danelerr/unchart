@@ -257,7 +257,7 @@ object MarketWeather {
         else -> "$" + java.math.BigDecimal(value).round(java.math.MathContext(3)).stripTrailingZeros().toPlainString()
     }
 
-    private fun percent(value: Double) = "%.1f".format(abs(value)) + "%"
+    private fun percent(value: Double) = "%.1f".format(java.util.Locale.ENGLISH, abs(value)) + "%"
 
     fun isStale(coin: Coin, now: Long = System.currentTimeMillis()) =
         coin.updatedAt <= 0 || now - coin.updatedAt > 15 * 60_000L
@@ -270,14 +270,14 @@ object MarketWeather {
         val magnitude = abs(coin.change24h)
         if (magnitude < 0.05) return "0.0%"
         val sign = if (coin.change24h >= 0) "+" else "−"
-        if (magnitude < 1 && magnitude >= 0.95) return "$sign${"%.2f".format(kotlin.math.floor(magnitude * 100) / 100)}%"
-        return "$sign${"%.1f".format(magnitude)}%"
+        if (magnitude < 1 && magnitude >= 0.95) return "$sign${"%.2f".format(java.util.Locale.ENGLISH, kotlin.math.floor(magnitude * 100) / 100)}%"
+        return "$sign${"%.1f".format(java.util.Locale.ENGLISH, magnitude)}%"
     }
 
     fun change7d(coin: Coin): String {
         if (!coin.change7d.isFinite()) return "—"
         val sign = if (coin.change7d >= 0) "+" else "−"
-        return "$sign${"%.1f".format(abs(coin.change7d))}%"
+        return "$sign${"%.1f".format(java.util.Locale.ENGLISH, abs(coin.change7d))}%"
     }
 
     fun line(coin: Coin): String = "${coin.symbol} ${change(coin)} · 24h"

@@ -19,6 +19,20 @@ class MarketWeatherTest {
         assertEquals("—", MarketWeather.change7d(coin(0.0)))
     }
 
+    /** The app speaks English: "1.9%" next to "$120.50", also on a phone that writes 1,9. */
+    @Test fun numbersReadTheSameOnEveryPhone() {
+        val phone = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("es-ES"))
+            val coin = coin(1.94, 2.5).copy(change7d = -3.21)
+            assertEquals("+1.9%", MarketWeather.change(coin))
+            assertEquals("−3.2%", MarketWeather.change7d(coin))
+            assertEquals("SKR rose 1.9% in 24 hours", MarketWeather.because(coin))
+        } finally {
+            java.util.Locale.setDefault(phone)
+        }
+    }
+
     @Test fun movementIsBoundedEvenOnExtremeDays() {
         assertEquals(1f, MarketWeather.score(coin(57.0)))
         assertEquals(-1f, MarketWeather.score(coin(-77.0)))
