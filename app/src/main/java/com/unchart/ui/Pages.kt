@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,10 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +57,7 @@ import com.unchart.UiState
 import com.unchart.chain.Day
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
+import com.unchart.market.railOf
 import com.unchart.world.Theme
 import com.unchart.world.WorldDna
 import java.time.Instant
@@ -136,26 +134,21 @@ internal fun ColumnScope.TodayPage(
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // The first five of the person's list, in their order. One followed from beyond them borrows the last place, so
-        // choosing never moves the others.
-        val mine = state.myTokens.map { it.id }
-        val followed = state.coin?.id
-        var shown by remember(mine) { mutableStateOf(mine.take(RAIL_TOKENS)) }
-        if (followed != null && followed !in shown) shown = shown.take(RAIL_TOKENS - 1) + followed
-        LiquidRail(
-            count = shown.size, selected = shown.indexOf(state.coin?.id), onSelect = { onToken(shown[it]) }, backdrop = backdrop, dark = dark,
-            height = 56.dp, label = { "Follow ${nameOf(shown[it], state)}" }, modifier = Modifier.weight(1f),
-        ) { i ->
-            val reading = state.tokens.find { it.id == shown[i] } ?: state.coin?.takeIf { it.id == shown[i] }
-            CoinIcon(reading?.image, 28.dp, name = nameOf(shown[i], state), color = Paper)
+        val shown = railOf(state.myTokens.map { it.id }, state.coin?.id)
+        // As wide as what it holds: with one or two tokens it doesn't stretch across the screen.
+        Box(Modifier.weight(1f)) {
+            LiquidRail(
+                count = shown.size, selected = shown.indexOf(state.coin?.id), onSelect = { i -> shown.getOrNull(i)?.let(onToken) }, backdrop = backdrop, dark = dark,
+                height = 56.dp, label = { "Follow ${nameOf(shown[it], state)}" }, modifier = Modifier.widthIn(max = 64.dp * shown.size + 8.dp).fillMaxWidth(),
+            ) { i ->
+                val reading = state.tokens.find { it.id == shown[i] } ?: state.coin?.takeIf { it.id == shown[i] }
+                CoinIcon(reading?.image, 28.dp, name = nameOf(shown[i], state), color = Paper)
+            }
         }
         LiquidButton(onTokens, backdrop, Modifier.size(56.dp).semantics { contentDescription = "More tokens" }, dark = dark, height = 56.dp, tint = 0.36f,
             onClickLabel = "Search any token or edit your list") { PlusIcon(if (dark) Paper else Ink) }
     }
 }
-
-/** How many tokens fit on the main screen's rail. */
-internal const val RAIL_TOKENS = 5
 
 /**
  * Your days: the ones kept on Solana, as small windows onto the same world. Tap one and the whole world goes back to

@@ -79,7 +79,8 @@ fun LiquidTokenList(
     val rowsBackdrop = rememberLayerBackdrop()
     val currentTokens by rememberUpdatedState(tokens)
     val choose by rememberUpdatedState(onChoose)
-    val start = tokens.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val followed = tokens.indexOfFirst { it.id == selectedId }
+    val start by rememberUpdatedState(followed.coerceAtLeast(0))
 
     val glass = remember(scope, count, rowPx) {
         // The animation lags a quick tap. Commit the finger position, never its last rendered frame.
@@ -112,6 +113,9 @@ fun LiquidTokenList(
         )
     }
     val under by remember(glass) { derivedStateOf { glass.value.roundToInt().coerceIn(0, count - 1) } }
+
+    // The list changed under the glass (a token added, moved or read late): it stays on the one being followed.
+    LaunchedEffect(glass, followed) { if (followed >= 0 && glass.targetValue.roundToInt() != followed) glass.animateToValue(followed.toFloat()) }
 
     // Crossing into another row: a light tick.
     LaunchedEffect(glass) {

@@ -60,7 +60,10 @@ class DampedDragAnimation(
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
 
-    val modifier: Modifier = Modifier.pointerInput(Unit) {
+    // Keyed by this animation (the catalog uses Unit): when a list changes size it gets a new animation, and the gesture
+    // must move to it. With a fixed key it kept measuring with the old one, so a touch landed on another item.
+    // https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#pointer-input-keys
+    val modifier: Modifier = Modifier.pointerInput(this) {
         inspectDragGestures(
             onDragStart = { down ->
                 onDragStarted(down.position)

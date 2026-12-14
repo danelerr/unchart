@@ -21,6 +21,7 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketClient
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
+import com.unchart.market.readingsInOrder
 import com.unchart.widget.Widgets
 import kotlinx.coroutines.Job
 import com.unchart.world.Mood
@@ -188,7 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (recent || tokenJob?.isActive == true) return
         tokenJob = viewModelScope.launch {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
-            if (readings.isNotEmpty()) _uiState.update { state -> state.copy(tokens = ids.mapNotNull { id -> readings.find { it.id == id } }) }
+            _uiState.update { it.copy(tokens = read(it.tokens, readings)) }
         }
     }
 
@@ -257,15 +258,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(myTokens = list, message = null) }
         viewModelScope.launch {
             val coin = attempt { MarketClient.fetch(listOf(hit.id)) }?.firstOrNull() ?: return@launch
-            _uiState.update { it.copy(tokens = inOrder(it.tokens.filter { t -> t.id != coin.id } + coin)) }
+            _uiState.update { it.copy(tokens = read(it.tokens, listOf(coin))) }
         }
     }
 
-    /** Readings in the order of the person's list. */
-    private fun inOrder(tokens: List<Coin>): List<Coin> {
-        val ids = pickerIds()
-        return tokens.sortedBy { coin -> ids.indexOf(coin.id).let { if (it < 0) Int.MAX_VALUE else it } }
-    }
+    /** The readings to show, with the [fresh] ones in: always in the order the person's list has now. */
+    private fun read(known: List<Coin>, fresh: List<Coin> = emptyList()): List<Coin> = readingsInOrder(pickerIds(), known + listOfNotNull(store.coin), fresh)
 
     /** Moves a token in the person's list: the first ones are the main screen's. */
     fun moveToken(from: Int, to: Int) {
@@ -273,23 +271,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (from !in list.indices || to !in list.indices || from == to) return
         list.add(to, list.removeAt(from))
         store.myTokens = list
-        _uiState.update { it.copy(myTokens = list, tokens = inOrder(it.tokens)) }
+        _uiState.update { it.copy(myTokens = list, tokens = read(it.tokens)) }
     }
 
-    /** Takes a token out of the list. The one being followed stays at the top of the picker while it's followed. */
+    /** Takes a token out of the list. The one being followed stays, at the end, while it's followed. */
     fun removeToken(id: String) {
         val list = store.myTokens.filter { it.id != id }
         store.myTokens = list
-        _uiState.update { state ->
-            state.copy(myTokens = list, tokens = state.tokens.filter { it.id != id || it.id == store.coinId })
-        }
+        _uiState.update { it.copy(myTokens = list, tokens = read(it.tokens)) }
     }
 
     fun openTokens() {
         chooseJob?.cancel()
         val ids = pickerIds()
         // What was read before stays on screen while it is read again.
-        val cached = _uiState.value.tokens.filter { it.id in ids }
+        val cached = read(_uiState.value.tokens)
         val recent = cached.size == ids.size && System.currentTimeMillis() - cached.minOf { it.fetchedAt } in 0 until MARKET_TTL_MS
         _uiState.update { it.copy(choosingToken = true, tokens = cached, tokenError = false, search = "", results = emptyList()) }
         if (recent || tokenJob?.isActive == true) return
@@ -297,7 +293,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val readings = attempt { MarketClient.fetch(ids) }.orEmpty()
             _uiState.update { state ->
                 if (readings.isEmpty()) state.copy(tokenError = state.tokens.isEmpty())
-                else state.copy(tokens = ids.mapNotNull { id -> readings.find { it.id == id } }, tokenError = false)
+                else state.copy(tokens = read(state.tokens, readings), tokenError = false)
             }
         }
     }
@@ -336,7 +332,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(searching = false, message = "CoinGecko has no market data for ${hit.symbol} yet.") }
                 return@launch
             }
-            _uiState.update { it.copy(searching = false, tokens = it.tokens.filter { t -> t.id != coin.id } + coin) }
+            _uiState.update { it.copy(searching = false) }
             // Following a token found with search also keeps it in the list, if there's room.
             val mine = store.myTokens
             if (mine.none { it.id == hit.id } && mine.size < com.unchart.market.MAX_TOKENS) {
@@ -345,6 +341,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(myTokens = list) }
             }
             if (_uiState.value.choosingToken) follow(coin)
+            _uiState.update { it.copy(tokens = read(it.tokens, listOf(coin))) }
         }
     }
 
