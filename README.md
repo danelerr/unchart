@@ -215,6 +215,21 @@ then keeps its own far ridge until the Worker answers again). Every place that s
 CoinGecko API" with the reading's time, following CoinGecko's
 [attribution guide](https://brand.coingecko.com/resources/attribution-guide).
 
+### Without a connection
+
+The world, the wallpaper and the widgets stay as they were last read, and nothing pretends to be today's:
+
+- the app opens at once with your tokens, their symbols and their last numbers, and you can still switch between them,
+  sign your world and go back to the days this phone has seen;
+- once a reading is more than 15 minutes old, Today, the token list and "Why am I seeing this?" say you're offline and
+  when it was read; the Why widget always carries the date of its data;
+- a search that can't be made says so, instead of "nothing found"; Days says it can't reach Solana, instead of "no days
+  yet"; a day can't be kept from an old price, and if Solana can't be reached you're told nothing was signed;
+- when the connection is back, the market, your days, your Seeker identity and a search left halfway are read by
+  themselves, with Android's
+  [default network callback](https://developer.android.com/develop/connectivity/network-ops/reading-network-state),
+  listened to only while the app is on screen.
+
 ## Battery
 
 A live wallpaper can't draw all day. Following
@@ -230,7 +245,8 @@ and the way Google's own Pixel wallpapers work:
 - it draws one still frame in Battery Saver, with animations turned off, or when the phone runs hot
   (`PowerManager` thermal status);
 - it fetches the market when it becomes visible, at most every 15 minutes (every hour when it stays still), sharing
-  one request with the app and the widgets; offline, the wait between tries doubles up to 30 minutes; the 30-minute
+  one request with the app and the widgets; without a network it asks nothing, and when the market can't be reached
+  the wait between tries doubles up to 30 minutes; the 30-minute
   widget worker runs only while a widget is placed and the battery isn't low, and reads every token on the home screen
   in one request; widgets are drawn on a plain canvas, without the GPU, and only the ones placed;
 - the wallet's .skr name and Genesis Token are read again after 6 hours, not every time the app opens;
