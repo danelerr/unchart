@@ -13,7 +13,6 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -50,7 +49,6 @@ import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 import com.unchart.world.WorldSnapshot
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Home screen widgets, another way to look at your world without opening the app. Built with Jetpack Glance:
