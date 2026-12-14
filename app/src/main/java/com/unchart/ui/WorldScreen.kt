@@ -20,7 +20,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kyant.backdrop.Backdrop
 import com.unchart.Tab
 import com.unchart.chain.Day
@@ -132,13 +135,17 @@ fun WorldScreen(
     val rail = railOf(state.myTokens.map { it.id }, state.coin?.id)
     val resting = state.tab == Tab.Today && !covered && !state.justPainted && !state.showingGuide && stage.paintings.singleOrNull()?.effect == Effect.None
     val power = LocalContext.current.getSystemService(PowerManager::class.java)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(resting, state.coin?.id, rail, state.tokens, wantNight, dna) {
         if (!resting || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return@LaunchedEffect
-        delay(1200)
-        for (id in rail) {
-            val coin = state.tokens.find { it.id == id }?.takeIf { it.id != state.coin?.id } ?: continue
-            PaintedWorlds.paint(Picture.today(dna, coin, signed, state.seeker?.isGenesis == true, wantNight), screen.width, screen.height)
-            delay(150)
+        // Only while the app is in front: leaving it stops this too.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(1200)
+            for (id in rail) {
+                val coin = state.tokens.find { it.id == id }?.takeIf { it.id != state.coin?.id } ?: continue
+                PaintedWorlds.paint(Picture.today(dna, coin, signed, state.seeker?.isGenesis == true, wantNight), screen.width, screen.height)
+                delay(150)
+            }
         }
     }
     // What the words describe is what the landscape shows: both change together.
