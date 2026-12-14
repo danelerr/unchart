@@ -43,14 +43,15 @@ private val icons = object : LruCache<String, ImageBitmap>(2 * 1024 * 1024) {
 }
 
 /**
- * The icon's bytes: from the phone if it was seen before (so the row of tokens is whole at once, and offline), or from
+ * The icon: from the phone if it was seen before (so the row of tokens is whole at once, and offline), or from
  * CoinGecko. Kept in the cache folder, which Android may empty when it needs the space:
  * https://developer.android.com/training/data-storage/app-specific#internal-create-cache
  */
-private fun iconBytes(folder: File, url: String): ByteArray {
+private fun icon(folder: File, url: String): ImageBitmap {
     val file = File(folder, MessageDigest.getInstance("SHA-256").digest(url.encodeToByteArray()).joinToString("") { "%02x".format(it) })
-    if (file.exists()) return file.readBytes()
+    if (file.exists()) return decoded(file.readBytes())
     val bytes = URL(url).openConnection().apply { connectTimeout = 4000; readTimeout = 4000 }.getInputStream().use { it.readBytes() }
+    val image = decoded(bytes) // Only what is an image is kept.
     runCatching {
         folder.mkdirs()
         // Written aside and renamed, so a half-written icon is never read.
@@ -58,8 +59,14 @@ private fun iconBytes(folder: File, url: String): ByteArray {
         part.writeBytes(bytes)
         part.renameTo(file)
     }
-    return bytes
+    return image
 }
+
+private fun decoded(bytes: ByteArray): ImageBitmap =
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+        val side = maxOf(info.size.width, info.size.height)
+        if (side > ICON_PX) decoder.setTargetSize(info.size.width * ICON_PX / side, info.size.height * ICON_PX / side)
+    }.asImageBitmap()
 
 /** A coin's icon as CoinGecko serves it. [name] lends its first letter until the icon arrives. */
 @Composable
@@ -68,15 +75,7 @@ fun CoinIcon(url: String?, size: Dp = 22.dp, name: String? = null, color: Color 
     key(url) {
         val bitmap by produceState(initialValue = url?.let { icons.get(it) }, url) {
             if (url == null || value != null) return@produceState
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = iconBytes(folder, url)
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-                        val side = maxOf(info.size.width, info.size.height)
-                        if (side > ICON_PX) decoder.setTargetSize(info.size.width * ICON_PX / side, info.size.height * ICON_PX / side)
-                    }.asImageBitmap()
-                }.getOrNull()
-            }?.also { icons.put(url, it) }
+            value = withContext(Dispatchers.IO) { runCatching { icon(folder, url) }.getOrNull() }?.also { icons.put(url, it) }
         }
         // It keeps its place while it loads, so nothing next to it moves.
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
