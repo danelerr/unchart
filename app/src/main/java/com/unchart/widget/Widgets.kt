@@ -41,6 +41,7 @@ import com.unchart.R
 import com.unchart.SeedStore
 import com.unchart.market.Coin
 import com.unchart.market.CoinImages
+import com.unchart.world.Theme
 import com.unchart.world.WorldDna
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -102,15 +104,13 @@ private fun Drawn(coinOf: (SeedStore) -> Coin?, open: (Coin?) -> Intent, modifie
         val store = SeedStore(context)
         val coin = coinOf(store)
         val density = Widgets.density(context, size.width.value, size.height.value)
-        val width = (size.width.value * density).toInt().coerceAtLeast(1)
-        val height = (size.height.value * density).toInt().coerceAtLeast(1)
+        val width = (size.width.value * density).roundToInt().coerceAtLeast(1)
+        val height = (size.height.value * density).roundToInt().coerceAtLeast(1)
         val art = WidgetArt(context, density)
-        val (day, night) = listOf(false, true).map { dark -> store.theme.night(dark) }.let { (light, dark) ->
-            val first = Icon.createWithBitmap(draw(art, store, coin, width, height, light))
-            first to if (light == dark) first else Icon.createWithBitmap(draw(art, store, coin, width, height, dark))
-        }
+        fun icon(night: Boolean) = Icon.createWithBitmap(draw(art, store, coin, width, height, night))
         coin to RemoteViews(context.packageName, R.layout.widget_image).apply {
-            setIcon(R.id.widget_image, "setImageIcon", day, night)
+            if (store.theme == Theme.System) setIcon(R.id.widget_image, "setImageIcon", icon(night = false), icon(night = true))
+            else setImageViewIcon(R.id.widget_image, icon(store.theme.night(false))) // Always the same one.
             setContentDescription(R.id.widget_image, words(coin))
         }
     }
