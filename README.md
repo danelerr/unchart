@@ -235,9 +235,9 @@ and the way Google's own Pixel wallpapers work:
 - the next painting is painted out of sight in 12 bands, one per frame, with the current one still on screen, so no
   single frame carries the whole watercolor on a modest GPU.
 
-Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, phone already warm at 41 °C): following another token
-from the picker, 131 frames, 5 % late; another sample world, 242 frames, 1.2 % late; "what if it rises 2%", 118 frames,
-1.7 % late. At rest, the app and the wallpaper draw no frames, and a test keeps it that way
+Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, normal thermal state): following another token, 119
+frames, 1.7 % late; going to Days, 121 frames, 4 % late; opening You for the first time, when it paints the widgets'
+previews, 119 frames, 13 % late (3 % after that). At rest, the app and the wallpaper draw no frames, and a test keeps it that way
 (`WorldStageTest.aScreenAtRestStaysAtRest`).
 
 ## Design
