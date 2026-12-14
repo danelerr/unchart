@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
+import com.unchart.world.Picture
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +45,10 @@ class WorldStageTest {
         coin, preview,
     )
 
-    private class Screen(val stage: WorldStage, private val frames: Frames, first: Scene) {
+    /** How long a painting takes here: a dozen frames, like on a modest phone. */
+    private companion object { const val PAINTING = 12 }
+
+    private class Screen(val stage: WorldStage, private val frames: Frames, first: Scene, private val painted: Set<Picture>) {
         var asked by mutableStateOf<Scene?>(first)
         var shown = 0
         suspend fun frames(n: Int) { val until = frames.count + n; repeat(n * 40) { if (frames.count < until) { Snapshot.sendApplyNotifications(); yield() } } }
@@ -52,10 +56,9 @@ class WorldStageTest {
         suspend fun settle() = frames(1000)
         fun assertAtRest(scene: Scene) {
             assertEquals("one painting on screen", 1, stage.paintings.size)
-            assertEquals("none on the way", null, stage.coming)
             val painting = stage.paintings.single()
             assertEquals(Effect.None, painting.effect)
-            assertEquals("painted whole", BANDS, painting.bands)
+            assertTrue("painted whole before it is shown", scene.picture in painted)
             assertEquals(scene.picture, painting.scene.picture)
             assertSame("the words describe it", scene, stage.said)
             assertEquals("no intro left", 1f, stage.intro)
@@ -64,7 +67,9 @@ class WorldStageTest {
 
     private fun onStage(first: Scene, newWorld: Boolean = false, signature: Boolean = false, play: suspend CoroutineScope.(Screen) -> Unit) = runBlocking {
         val frames = Frames()
-        val screen = Screen(WorldStage(first, newWorld, signature), frames, first)
+        val painted = mutableSetOf<Picture>()
+        val stage = WorldStage(first, newWorld, signature) { picture -> repeat(PAINTING) { frames.withFrameNanos { } }; painted += picture; null }
+        val screen = Screen(stage, frames, first, painted)
         val director = launch(frames) { screen.stage.follow({ screen.asked }, { signature }) { screen.shown++ } }
         play(screen)
         director.cancel()
@@ -132,7 +137,7 @@ class WorldStageTest {
     @Test fun aScreenAtRestStaysAtRest() = runBlocking {
         val frames = Frames()
         val coin = coin("solana", 2.0)
-        val stage = WorldStage(scene(coin), newWorld = false, intro = false)
+        val stage = WorldStage(scene(coin), newWorld = false, intro = false) { null }
         var shown = 0
         val director = launch(frames) { stage.follow({ stage.said; scene(coin) }) { shown++ } }
         repeat(20_000) { Snapshot.sendApplyNotifications(); yield() }
@@ -161,10 +166,9 @@ class WorldStageTest {
         val before = screen.stage.said
         val bonk = scene(coin("bonk", -3.0))
         screen.asked = bonk
-        screen.frames(BANDS - 2)
+        screen.frames(PAINTING - 2)
         assertSame("still painting out of sight", before, screen.stage.said)
         assertEquals("the one on screen is alone until the next is whole", 1, screen.stage.paintings.size)
-        assertEquals(bonk.picture, screen.stage.coming?.scene?.picture)
         screen.frames(8)
         assertSame("the sweep starts with its words", bonk, screen.stage.said)
         assertEquals(Effect.Sweep, screen.stage.paintings.last().effect)

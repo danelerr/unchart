@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,8 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
+import com.unchart.world.PaintedWorlds
+import com.unchart.world.Picture
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
 
@@ -55,13 +58,13 @@ fun WelcomeScreen(
     val world = remember { WorldDna.demo(0) }
     val wanted by rememberUpdatedState(Picture(world, Weather.Bloom, night = wantNight))
     // The first thing anyone sees: color flooding back into a grey world, from the sun.
-    val stage = remember { WorldStage(Scene(wanted, warmth = 1f), newWorld = false, intro = false) }
+    val screen = LocalWindowInfo.current.containerSize
+    val stage = remember { WorldStage(Scene(wanted, warmth = 1f), newWorld = false, intro = false) { PaintedWorlds.paint(it, screen.width, screen.height) } }
     LaunchedEffect(stage) { stage.follow({ if (covered) null else Scene(wanted, warmth = 1f) }) }
     val night = stage.said.picture.night
     val top = if (night) Paper else Ink
     var signing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        Upcoming(stage)
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
         }

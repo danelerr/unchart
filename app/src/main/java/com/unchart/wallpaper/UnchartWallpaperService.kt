@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Paint
-import android.graphics.Picture
 import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
@@ -25,10 +24,11 @@ import com.unchart.market.MarketWeather
 import com.unchart.widget.Widgets
 import com.unchart.world.Develop
 import com.unchart.world.Mood
-import com.unchart.world.PAINT_SCALE
+import com.unchart.world.PaintedWorlds
+import com.unchart.world.Picture
+import com.unchart.world.RainPainter
 import com.unchart.world.Weather
 import com.unchart.world.WorldDna
-import com.unchart.world.WorldPainter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,8 +38,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The live wallpaper. It follows the battery plan in ANDROID-WALLPAPER-BATERIA.md:
- * - The watercolor is painted once into a GPU image (a hardware Bitmap rendered from a Picture), and painted again
- *   only when the world, the weather or the week changes.
+ * - The watercolor is painted once into a GPU image, off the main thread, and shared with the app (see
+ *   [PaintedWorlds]): going home from the app paints nothing. It is painted again only when the world, the weather or
+ *   the week changes; until the new one is ready, the one on screen stays.
  * - The first time it is shown, when the market moved, or when the screen comes back after being off for a while, the
  *   color comes back from the sun for 1.3 to 2.3 seconds (see [Develop]): a cheap shader over that image, drawn at
  *   most 60 times a second. Then it stops drawing.
@@ -71,8 +72,8 @@ class UnchartWallpaperService : WallpaperService() {
 
     private inner class WorldEngine : Engine() {
         private val store = SeedStore(this@UnchartWallpaperService)
-        private val painter = WorldPainter()
-        private val paintPaint = Paint().apply { shader = painter.shader }
+        private val rain = RainPainter()
+        private val rainPaint = Paint().apply { shader = rain.shader }
         private val develop = Develop()
         private val developPaint = Paint().apply { shader = develop.shader }
         private val signaturePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -91,17 +92,16 @@ class UnchartWallpaperService : WallpaperService() {
         private var to: Weather = Weather.Clear
         private var target: Mood = Mood.Clear
         private var warmth = 0f
-        private var horizon: FloatArray? = null
         private var refresh: Job? = null
         // What the wallpaper last showed, as you'd describe it: the token and its weather word. A new reading whose
         // decimals moved repaints the still image but doesn't replay the color coming back.
         private var lastShown: String? = null
         private var shownKey: String? = null
 
-        // The finished painting and what it was painted from.
-        private var painting: Bitmap? = null
-        private var paintingShader: Shader? = null
-        private var paintingKey: List<Any?>? = null
+        // What the wallpaper should show, the finished painting on screen, and the one being painted.
+        private var wanted: Picture? = null
+        private var painting: Shader? = null
+        private var preparing: Job? = null
 
         // The next time the wallpaper is seen, the color comes back: on creation and after the screen was off for a
         // while (a glance back within [GLANCE_MS] keeps the still image).
@@ -143,6 +143,11 @@ class UnchartWallpaperService : WallpaperService() {
             registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         }
 
+        override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            super.onSurfaceChanged(holder, format, width, height)
+            if (visible && wanted != null) paintReading(store.coin)
+        }
+
         override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
             if (visible && startNanos == 0L) draw(1f)
         }
@@ -152,6 +157,7 @@ class UnchartWallpaperService : WallpaperService() {
             choreographer.removeFrameCallback(frame)
             if (!visible) {
                 refresh?.cancel()
+                preparing?.cancel()
                 return
             }
             val saved = store.load()
@@ -178,19 +184,44 @@ class UnchartWallpaperService : WallpaperService() {
         private fun paintReading(coin: Coin?) {
             choreographer.removeFrameCallback(frame)
             target = coin?.let(MarketWeather::mood) ?: store.mood
-            horizon = coin?.horizon
-            to = coin?.let(MarketWeather::weather) ?: Weather.of(target)
+            val picture = Picture.today(dna, coin, signed, genesis = seeker?.isGenesis == true, night = night, weather = if (coin == null) Weather.of(target) else null)
+            wanted = picture
+            to = picture.weather
             warmth = coin?.let(MarketWeather::score) ?: 0f
             shownKey = "${coin?.id}|$target"
+            startNanos = 0L
+            preparing?.cancel()
+            val surface = surfaceHolder.surfaceFrame
+            if (surface.width() <= 0 || surface.height() <= 0) return // onSurfaceChanged brings the size
+            val ready = PaintedWorlds.ready(picture, surface.width(), surface.height())
+            if (ready != null) {
+                show(ready)
+                return
+            }
+            // Not painted yet: what was there stays (blank paper the very first time) while it is painted.
+            draw(1f)
+            preparing = scope.launch {
+                val image = PaintedWorlds.paint(picture, surface.width(), surface.height())
+                if (visible) show(image)
+            }
+        }
+
+        /** The painting is ready: the color comes back over it, or it is simply there. */
+        private fun show(image: Bitmap) {
+            val surface = surfaceHolder.surfaceFrame
+            // Painted at PAINT_SCALE and drawn back at full size with linear filtering, like in the app.
+            painting = BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                filterMode = BitmapShader.FILTER_MODE_LINEAR
+                setLocalMatrix(android.graphics.Matrix().apply { setScale(surface.width() / image.width.toFloat(), surface.height() / image.height.toFloat()) })
+            }
             val changed = lastShown != null && lastShown != shownKey
             val away = developNext && SystemClock.elapsedRealtime() - offAt >= GLANCE_MS
             developNext = false
+            startNanos = 0L
             if ((away || changed || lastShown == null) && !shouldStayStill()) {
                 seconds = Develop.seconds(target)
-                startNanos = 0L
                 choreographer.postFrameCallback(frame)
             } else {
-                startNanos = 0L
                 draw(1f)
                 rememberWeather()
             }
@@ -199,28 +230,6 @@ class UnchartWallpaperService : WallpaperService() {
         private fun rememberWeather() {
             startNanos = 0L
             lastShown = shownKey
-        }
-
-        /** The finished painting for this surface, painted again only when something in it changed. */
-        private fun painting(width: Int, height: Int): Shader {
-            val genesis = seeker?.isGenesis == true
-            val key = listOf(dna, to, horizon?.contentHashCode(), genesis, signed, night, width, height)
-            paintingShader?.takeIf { key == paintingKey }?.let { return it }
-            // Painted at PAINT_SCALE and drawn back at full size with linear filtering, like in the app.
-            val pw = (width * PAINT_SCALE).toInt().coerceAtLeast(1)
-            val ph = (height * PAINT_SCALE).toInt().coerceAtLeast(1)
-            painter.update(dna, to, pw.toFloat(), ph.toFloat(), 0f, genesis = genesis, horizon = horizon, sealed = signed, night = night)
-            val picture = Picture()
-            picture.beginRecording(pw, ph).drawPaint(paintPaint)
-            picture.endRecording()
-            // The previous image is left to the garbage collector: a frame still in flight may be reading it.
-            val bitmap = Bitmap.createBitmap(picture, pw, ph, Bitmap.Config.HARDWARE)
-            painting = bitmap
-            paintingKey = key
-            return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                filterMode = BitmapShader.FILTER_MODE_LINEAR
-                setLocalMatrix(android.graphics.Matrix().apply { setScale(width / pw.toFloat(), height / ph.toFloat()) })
-            }.also { paintingShader = it }
         }
 
         /** Repaints as day or night when the phone's dark mode changes while the wallpaper is on screen. */
@@ -238,7 +247,6 @@ class UnchartWallpaperService : WallpaperService() {
             choreographer.removeFrameCallback(frame)
             scope.cancel()
             unregisterReceiver(screenOff)
-            painting?.recycle()
             super.onDestroy()
         }
 
@@ -257,13 +265,21 @@ class UnchartWallpaperService : WallpaperService() {
             if (!visible || !holder.surface.isValid) return
             val size = holder.surfaceFrame
             if (size.width() <= 0 || size.height() <= 0) return
-            val image = painting(size.width(), size.height())
+            val image = painting
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return
             try {
                 val w = canvas.width.toFloat()
                 val h = canvas.height.toFloat()
+                if (image == null) {
+                    canvas.drawColor(if (night) 0xFF1B1B2B.toInt() else 0xFFF2ECE1.toInt())
+                    return
+                }
                 develop.update(image, w, h, Develop.sunPixels(dna, to, w, h), progress, warmth, night)
                 canvas.drawPaint(developPaint)
+                if (to.rain > 0.01f) {
+                    rain.update(dna, to.copy(rain = to.rain * progress), w, h, 0f, night)
+                    canvas.drawPaint(rainPaint)
+                }
                 // The painter's signature: the wallet's .skr name, low on the right like on a canvas.
                 // Only on a surface known to be the home screen, never on the lock screen.
                 if (Build.VERSION.SDK_INT >= 34 && wallpaperFlags == WallpaperManager.FLAG_SYSTEM) seeker?.domain?.let { name ->

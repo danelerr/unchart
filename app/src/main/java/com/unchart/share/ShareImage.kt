@@ -19,9 +19,8 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.unchart.R
-import com.unchart.ui.Picture
-import com.unchart.world.PAINT_SCALE
-import com.unchart.world.WorldSnapshot
+import com.unchart.world.PaintedWorlds
+import com.unchart.world.Picture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,8 +49,9 @@ object ShareImage {
         val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         // Painted at the same scale as in the app and on the wallpaper: the washes are soft, so it looks the same.
-        val painting = WorldSnapshot.render(picture.dna, picture.weather, (w * PAINT_SCALE).toInt(), (h * PAINT_SCALE).toInt(),
-            genesis = picture.genesis, horizon = picture.week?.toFloatArray(), sealed = picture.sealed, night = picture.night)
+        val painted = PaintedWorlds.once(picture, w, h)
+        val painting = painted.copy(Bitmap.Config.ARGB_8888, false)
+        painted.recycle()
         canvas.drawBitmap(painting, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
         painting.recycle()
         if (story != null) write(context, canvas, picture, story)

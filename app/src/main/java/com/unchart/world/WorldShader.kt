@@ -190,7 +190,10 @@ float3 world(float2 fragCoord) {
     // Painted from the front: where the water or the nearest wash is opaque, nothing behind it is computed. The picture
     // is the same, for a fraction of the work (the land covers about half the screen).
     bool third = uLayers > 3.5 || coast || dunes;
-    float h3 = coast ? -1.0 : dunes
+    // Above the highest any ridge can reach, and the mist that hangs 0.1 over it, there is only sky.
+    float highest = max(max(uRidge0.x + uRidge0.y * 1.3, uRidge1.x + uRidge1.y), max(uRidge2.x + uRidge2.y, uRidge3.x + uRidge3.y)) + 0.16;
+    bool open = q.y > highest;
+    float h3 = coast || open ? -1.0 : dunes
         ? ridgeHeight(q.x * 0.42 + 11.0, uRidge3, 0.0) - 0.05
         : ridgeHeight(q.x, uRidge3, uSharp.w);
     float wl = coast ? 0.36 : uRidge3.x - uRidge3.y - 0.02;
@@ -201,7 +204,7 @@ float3 world(float2 fragCoord) {
     float h0 = 0.0;
     float h1 = 0.0;
     float h2 = 0.0;
-    if (!front) {
+    if (!front && !open) {
         // The far ridge is the week of the token you follow (when there is one).
         h0 = uHorizonMix > 0.5 ? horizonRidge(x01, uRidge0) : ridgeHeight(q.x, uRidge0, uSharp.x);
         if (coast) {
@@ -260,42 +263,48 @@ float3 world(float2 fragCoord) {
             col = mix(col, diskCol, disk);
         }
         // Seeker Genesis holders: a thin gold rim around the sun, like gold leaf on paper.
-        float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
-        float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
-        col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
+        if (uGenesis > 0.5) {
+            float rim = smoothstep(uSunR - 0.002, uSunR + 0.001, d + w.y * 0.006) - smoothstep(uSunR + 0.002, uSunR + 0.006, d + w.y * 0.006);
+            float leaf = 0.85 + 0.3 * vnoise(q * 90.0);
+            col = mix(col, float3(0.80, 0.64, 0.30) * leaf, clamp(rim, 0.0, 1.0) * uGenesis);
+        }
 
-        float cn = uCloudStyle > 0.5
-            ? fbm4(float2(q.x * 0.6 + iTime * 0.004 + uNoise.x, q.y * 14.0 + uNoise.y))
-            : fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
         float cloudMask = smoothstep(0.5, 0.85, q.y) * uCloud;
-        float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
-        float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
-        col = mix(col, night ? mix(skyHor, float3(0.62, 0.67, 0.80), 0.22) : mix(paper, skyTop, 0.25), cloud * (night ? 0.6 : 0.85));
-        col *= 1.0 - 0.06 * cloudEdge * cloudMask;
+        if (cloudMask > 0.0) {
+            float cn = uCloudStyle > 0.5
+                ? fbm4(float2(q.x * 0.6 + iTime * 0.004 + uNoise.x, q.y * 14.0 + uNoise.y))
+                : fbm4(float2(q.x * 1.8 + iTime * 0.006 + uNoise.x, q.y * 5.0 + uNoise.y));
+            float cloud = smoothstep(0.56, 0.72, cn) * cloudMask;
+            float cloudEdge = smoothstep(0.56, 0.6, cn) - smoothstep(0.6, 0.66, cn);
+            col = mix(col, night ? mix(skyHor, float3(0.62, 0.67, 0.80), 0.22) : mix(paper, skyTop, 0.25), cloud * (night ? 0.6 : 0.85));
+            col *= 1.0 - 0.06 * cloudEdge * cloudMask;
+        }
     }
 
     float haze = 0.18 + 0.5 * uMist;
-    if (!back) col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
-    if (!middle) col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
+    if (!back && !open) col = paintLayer(col, q, fc, h0, float3(uL0.rgb), 0.0, haze, mistCol);
+    if (!middle && !open) col = paintLayer(col, q, fc, h1, float3(uL1.rgb), 1.0, haze * 0.6, mistCol);
     // Some valleys grow a line of firs along the middle ridge; the signature decides.
     bool firs = !coast && !dunes && uTrees > 0.35;
     if (firs && !middle && q.y > h1 - 0.004 && q.y < h1 + 0.035) {
         float trees = fir(float2(q.x * 94.0, (q.y - h1) / 0.035), uNoise.x, uTrees);
         col = mix(col, mix(float3(uL1.rgb), mistCol, haze * 0.65), trees * 0.87);
     }
-    if (third && !front) {
+    if (third && !front && !open) {
         col = paintLayer(col, q, fc, h2, float3(uL2.rgb), 2.0, haze * 0.3, mistCol);
     }
 
-    if (!front) {
-        float mn = fbm4(float2(q.x * 1.2 - iTime * 0.012, q.y * 7.0 + uNoise.y));
+    if (!front && !open) {
         float low = coast ? 0.30 : h3;
         float band = smoothstep(low, max(low + 0.01, h1), q.y) * (1.0 - smoothstep(h1, max(h0 + 0.1, h1 + 0.01), q.y));
-        float mistField = band * (0.25 + 0.75 * mn) * (0.2 + uMist);
-        col = mix(col, mistCol, clamp(mistField * 0.9, 0.0, 0.9));
+        if (band > 0.0) {
+            float mn = fbm4(float2(q.x * 1.2 - iTime * 0.012, q.y * 7.0 + uNoise.y));
+            float mistField = band * (0.25 + 0.75 * mn) * (0.2 + uMist);
+            col = mix(col, mistCol, clamp(mistField * 0.9, 0.0, 0.9));
+        }
     }
 
-    if (!sea) col = paintLayer(col, q, fc, h3, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
+    if (!sea && !open) col = paintLayer(col, q, fc, h3, float3(uL3.rgb), 3.0, haze * 0.1, mistCol);
 
     if (firs && !sea && q.y > h3 - 0.005 && q.y < h3 + 0.11) {
         float cluster = 0.36 + 0.64 * smoothstep(0.06, 0.48, abs(uv.x - 0.5));

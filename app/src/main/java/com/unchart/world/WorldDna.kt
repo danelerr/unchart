@@ -298,6 +298,7 @@ data class WorldDna(
         fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
     }
 
+    // By content: the world the wallpaper reads from storage is the app's world, so they share its painting.
     override fun equals(other: Any?) = other is WorldDna && seed.contentEquals(other.seed)
     override fun hashCode() = seed.contentHashCode()
 }

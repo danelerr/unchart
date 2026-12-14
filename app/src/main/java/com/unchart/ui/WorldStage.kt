@@ -1,5 +1,6 @@
 package com.unchart.ui
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -19,25 +19,12 @@ import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
 import com.unchart.world.Mood
-import com.unchart.world.Weather
-import com.unchart.world.WorldDna
+import com.unchart.world.Picture
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-/** Everything that decides a painting. Two equal ones are the same picture, so it is never painted twice. */
-data class Picture(
-    val dna: WorldDna,
-    val weather: Weather,
-    /** The token's last 7 days (56 points), compared by content. */
-    val week: List<Float>? = null,
-    val genesis: Boolean = false,
-    /** Painted from a wallet's signature: it carries that wallet's seal. */
-    val sealed: Boolean = false,
-    val night: Boolean = false,
-)
 
 /**
  * A painting and the market reading the words on screen describe it with. Compared by content: the screen builds one
@@ -60,23 +47,17 @@ data class Scene(
 /** How a painting is being shown. Only [None] is at rest. */
 enum class Effect { None, Develop, Reveal, Sweep, Fade }
 
-/** One painting on the canvas: how much of it is already painted, and the effect playing over it. */
+/** One painting on the canvas, and the effect playing over it. */
 @Stable
-class Painting(val scene: Scene, bands: Int = 0) {
-    /** Painted in this many horizontal bands, one per frame, so no single frame carries the whole watercolor. */
-    var bands by mutableIntStateOf(bands)
+class Painting(val scene: Scene) {
+    /** The finished watercolor, or null while it is being painted. */
+    var image by mutableStateOf<Bitmap?>(null)
     var effect by mutableStateOf(Effect.None)
     /** How far the effect has gone, 0 to 1. Read only while drawing. */
     var progress by mutableFloatStateOf(0f)
-    /** The bands on the GPU. They belong to the painting: it is painted in one place, out of sight, and shown in another. */
-    internal val surface = PaintingSurface()
-
     /** For [Effect.Sweep]: the picture taking this one's place. The front starts at its sun. */
     var next: Picture? = null
 }
-
-/** The bands a painting is split into. A painting costs ~260 ms of GPU on a POCO X3 NFC: about 22 ms per band. */
-const val BANDS = 12
 
 private const val SWEEP_MS = 850
 private const val REVEAL_MS = 1550
@@ -99,23 +80,14 @@ private val SweepEasing = CubicBezierEasing(0.35f, 0.1f, 0.5f, 1f)
  * - The same world on another day (a token, day or night, a "what if"): the change sweeps out from the sun.
  * - A fresh reading of the same token: a quiet fade.
  *
- * Before any of them the next painting is painted out of sight, a band per frame, with the old one still on screen.
+ * Before any of them the next painting is finished out of sight ([paint], see PaintedWorlds), with the old one still on
+ * screen.
  */
 @Stable
-class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
+class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean, private val paint: suspend (Picture) -> Bitmap?) {
     /** From back to front. */
-    var paintings by mutableStateOf(if (newWorld) emptyList() else listOf(Painting(first, BANDS).apply { effect = Effect.Develop }))
+    var paintings by mutableStateOf(if (newWorld) emptyList() else listOf(Painting(first).apply { effect = Effect.Develop }))
         private set
-
-    /**
-     * The next painting while it is being painted. It is drawn behind everything, outside what the glass refracts (see
-     * [Upcoming]): a band added here costs that band, not every piece of glass on screen again.
-     */
-    var coming by mutableStateOf<Painting?>(null)
-        private set
-
-    /** The shaders of this stage, compiled once and shared by the paintings that pass through it. */
-    internal val brushes by lazy { Brushes() }
 
     /** The scene the words and the glass go with. It waits for the landscape: never ahead of the new painting. */
     var said by mutableStateOf(first)
@@ -145,8 +117,7 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
     }
 
     private suspend fun open(painting: Painting) {
-        // The first frames carry the painting itself. The color starts after them, so none of it is missed.
-        repeat(2) { withFrameNanos { } }
+        painting.image = paint(painting.scene.picture)
         play((Develop.seconds(painting.scene.mood) * 1000).toInt(), FastOutSlowInEasing) { painting.progress = it }
         painting.effect = Effect.None
     }
@@ -166,12 +137,11 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
             hurry = { skipped || wanted()?.let { it.picture != next.picture } == true }
             val before = old.scene
             val same = before.coin?.id == next.coin?.id && before.preview == next.preview && before.day == next.day && before.picture.night == next.picture.night
-            paint(new)
+            new.image = paint(next.picture)
             old.next = next.picture
             old.progress = 0f
             old.effect = if (same) Effect.Fade else Effect.Sweep
             paintings = listOf(new, old)
-            coming = null
             // New words lay the glass panel out again, so they change just before the front starts, while nothing moves.
             // From day to night the glass itself changes: that waits until the front is over it.
             if (before.picture.night == next.picture.night) {
@@ -194,19 +164,17 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
         new.progress = 0f
         if (signature) {
             intro = 0f
-            val painted = launch { paint(new) }
+            val painted = launch { new.image = paint(new.scene.picture) }
             play(2900) { intro = SEAL_FORMED * it }
             painted.join()
             // The intro's paper covers everything here, so the old world leaves unseen.
             paintings = listOf(new)
-            coming = null
             said = new.scene
             launch { play(1900) { intro = SEAL_FORMED + (1f - SEAL_FORMED) * it } }
         } else {
             intro = 1f
-            paint(new)
+            new.image = paint(new.scene.picture)
             paintings = listOfNotNull(old, new)
-            coming = null
             said = new.scene
             old?.let { it.progress = 0f; it.effect = Effect.Fade }
         }
@@ -215,11 +183,6 @@ class WorldStage(first: Scene, newWorld: Boolean, intro: Boolean) {
             // The old world gives its place back to the paper while the squares are drawn on it.
             old?.progress = (it / 0.34f).coerceAtMost(1f)
         }
-    }
-
-    private suspend fun paint(painting: Painting) {
-        coming = painting
-        while (painting.bands < BANDS) withFrameNanos { painting.bands++ }
     }
 
     /**

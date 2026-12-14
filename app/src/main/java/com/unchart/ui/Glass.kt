@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -99,6 +101,28 @@ fun Modifier.glassPanel(
 
 internal fun glassTint(dark: Boolean, tint: Float) =
     if (dark) Color(0xFF19182D).copy(alpha = (tint + 0.06f).coerceAtMost(1f)) else WarmLight.copy(alpha = tint)
+
+/**
+ * A glass panel with things in it. The glass is laid behind them, not around them: the library draws a glass and all
+ * its content as one image, so a slider moving inside would make the whole panel again on every frame (seen on a POCO
+ * X3 NFC: 17 to 22 ms a frame for a 46 dp drop). This way only what moves is drawn.
+ */
+@Composable
+internal fun GlassPanel(
+    backdrop: Backdrop,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    radius: Dp = 32.dp,
+    tint: Float = 0.40f,
+    exported: LayerBackdrop? = null,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier) {
+        Box(Modifier.matchParentSize().glassPanel(backdrop, dark, radius, tint, exported, layerBlock))
+        Box(if (layerBlock == null) Modifier else Modifier.graphicsLayer(layerBlock)) { content() }
+    }
+}
 
 /**
  * A capsule of clear glass that answers the finger: it swells a little when pressed, leans and stretches toward

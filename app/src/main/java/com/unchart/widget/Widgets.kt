@@ -265,7 +265,8 @@ object Widgets {
     fun refreshLater(context: Context) {
         androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
             "unchart-widgets", androidx.work.ExistingWorkPolicy.REPLACE,
-            androidx.work.OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build(),
+            // After the way home has been animated: they are painted on the same render thread.
+            androidx.work.OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setInitialDelay(2, java.util.concurrent.TimeUnit.SECONDS).build(),
         )
     }
 

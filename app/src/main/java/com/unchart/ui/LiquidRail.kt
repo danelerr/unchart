@@ -101,7 +101,7 @@ internal fun LiquidRail(
             highlight = { Highlight.Default.copy(alpha = if (dark) 0.5f else 0.85f) },
             shadow = { Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (dark) 0.24f else 0.12f)) },
             onDrawSurface = { drawRect(glassTint(dark, 0.36f)) },
-        ),
+        ).graphicsLayer { }, // The drop moves in its own layer: the track is blurred once, not every frame.
     ) {
         val itemWidth = (maxWidth - RailPadding * 2) / count
         val itemPx = with(LocalDensity.current) { itemWidth.toPx() }
@@ -214,7 +214,7 @@ internal fun LiquidSlider(
     val settle by rememberUpdatedState(onSettle)
     val trackBackdrop = rememberLayerBackdrop()
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(44.dp).semantics {
+        modifier.fillMaxWidth().height(44.dp).graphicsLayer { }.semantics {
             contentDescription = description
             progressBarRangeInfo = ProgressBarRangeInfo(value, range)
             setProgress { target -> change(target.coerceIn(range)); settle(target.coerceIn(range)); true }

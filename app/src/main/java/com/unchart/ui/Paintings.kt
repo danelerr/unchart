@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import com.unchart.world.Picture
 import com.unchart.world.WorldSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +59,7 @@ import com.unchart.chain.Day
 import com.unchart.market.MarketWeather
 import com.unchart.market.TOKENS
 import com.unchart.market.railOf
+import com.unchart.world.Picture
 import com.unchart.world.Theme
 import com.unchart.world.WorldDna
 import java.time.Instant
@@ -234,76 +236,75 @@ internal fun YouPage(
     val dark = picture.night
     val fg = if (dark) Paper else Ink
     val panel = rememberLayerBackdrop()
-    Column(
-        modifier.fillMaxWidth().glassPanel(backdrop, dark, tint = 0.56f, exported = panel, layerBlock = sheetLayer(progress)).swallowTaps()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SealMark(picture.dna, 54.dp, color = if (signed) Vermilion else fg.copy(alpha = 0.5f))
-            Column(Modifier.padding(start = 14.dp)) {
-                Text(if (signed) state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" }.orEmpty() else "A sample world",
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Fraunces, fontSize = 27.sp, lineHeight = 33.sp, color = fg))
-                Text(
-                    if (!signed) "Not yours yet: your signature paints its own."
-                    else if (state.registered) "✓ This world is yours, on Solana" else "Painted from your signature",
-                    style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 19.sp, color = fg.copy(alpha = 0.85f)),
-                )
+    GlassPanel(backdrop, dark, modifier.fillMaxWidth().swallowTaps(), tint = 0.56f, exported = panel, layerBlock = remember(progress) { sheetLayer(progress) }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SealMark(picture.dna, 54.dp, color = if (signed) Vermilion else fg.copy(alpha = 0.5f))
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(if (signed) state.seeker?.domain ?: state.address?.let { "${it.take(4)}…${it.takeLast(4)}" }.orEmpty() else "A sample world",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Fraunces, fontSize = 27.sp, lineHeight = 33.sp, color = fg))
+                    Text(
+                        if (!signed) "Not yours yet: your signature paints its own."
+                        else if (state.registered) "✓ This world is yours, on Solana" else "Painted from your signature",
+                        style = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 19.sp, color = fg.copy(alpha = 0.85f)),
+                    )
+                }
             }
-        }
-        if (!signed) GlassButton(if (state.busy) "Connecting…" else "Paint mine", panel, onPaint, Modifier.padding(top = 16.dp), dark = dark, height = 52.dp, enabled = !state.busy)
-        else if (!state.registered) {
-            GlassButton(if (state.freezing) "Waiting for Solana…" else "Register my world", panel, onRegister, Modifier.padding(top = 16.dp), dark = dark, height = 52.dp, enabled = !state.freezing)
-            Text("Proves on Solana that this world is yours. Free.", Modifier.fillMaxWidth().padding(top = 6.dp),
-                style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.8f), textAlign = TextAlign.Center))
-        }
+            if (!signed) GlassButton(if (state.busy) "Connecting…" else "Paint mine", panel, onPaint, Modifier.padding(top = 16.dp), dark = dark, height = 52.dp, enabled = !state.busy)
+            else if (!state.registered) {
+                GlassButton(if (state.freezing) "Waiting for Solana…" else "Register my world", panel, onRegister, Modifier.padding(top = 16.dp), dark = dark, height = 52.dp, enabled = !state.freezing)
+                Text("Proves on Solana that this world is yours. Free.", Modifier.fillMaxWidth().padding(top = 6.dp),
+                    style = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = fg.copy(alpha = 0.8f), textAlign = TextAlign.Center))
+            }
 
-        Text("On your phone", Modifier.padding(top = 18.dp, bottom = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OnPhone("Window", "Add the Window widget to your home screen", fg, Modifier.weight(1.5f), { onWidget(false) }) {
-                Box(Modifier.fillMaxWidth().height(88.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.BottomStart) {
-                    SmallPainting(picture, 480, 288, Modifier.matchParentSize())
-                    said.coin?.let {
-                        Column(Modifier.padding(6.dp).background(Color(0xCC241F2C), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text(MarketWeather.mood(it).label, style = TextStyle(fontFamily = Fraunces, fontSize = 14.sp, lineHeight = 17.sp, color = Paper))
-                            Text(MarketWeather.line(it).substringBefore(" ·"), style = TextStyle(fontFamily = Sans, fontSize = 10.sp, lineHeight = 13.sp, color = Paper))
+            Text("On your phone", Modifier.padding(top = 18.dp, bottom = 8.dp), style = TextStyle(fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OnPhone("Window", "Add the Window widget to your home screen", fg, Modifier.weight(1.5f), { onWidget(false) }) {
+                    Box(Modifier.fillMaxWidth().height(88.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.BottomStart) {
+                        SmallPainting(picture, 480, 288, Modifier.matchParentSize())
+                        said.coin?.let {
+                            Column(Modifier.padding(6.dp).background(Color(0xCC241F2C), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                Text(MarketWeather.mood(it).label, style = TextStyle(fontFamily = Fraunces, fontSize = 14.sp, lineHeight = 17.sp, color = Paper))
+                                Text(MarketWeather.line(it).substringBefore(" ·"), style = TextStyle(fontFamily = Sans, fontSize = 10.sp, lineHeight = 13.sp, color = Paper))
+                            }
                         }
                     }
                 }
-            }
-            OnPhone("Seal", "Add the Seal widget to your home screen", fg, Modifier.weight(1f), { onWidget(true) }) {
-                Box(Modifier.size(88.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                    SmallPainting(picture.copy(sealed = false), 264, 264, Modifier.matchParentSize())
-                    Box(Modifier.matchParentSize().background(Color(0x80201B2A)))
-                    said.coin?.let {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(it.symbol, maxLines = 1, style = TextStyle(fontFamily = Fraunces, fontSize = 16.sp, lineHeight = 19.sp, color = Paper))
-                            Text(MarketWeather.change(it), style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 15.sp, color = Paper))
+                OnPhone("Seal", "Add the Seal widget to your home screen", fg, Modifier.weight(1f), { onWidget(true) }) {
+                    Box(Modifier.size(88.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                        SmallPainting(picture.copy(sealed = false), 264, 264, Modifier.matchParentSize())
+                        Box(Modifier.matchParentSize().background(Color(0x80201B2A)))
+                        said.coin?.let {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(it.symbol, maxLines = 1, style = TextStyle(fontFamily = Fraunces, fontSize = 16.sp, lineHeight = 19.sp, color = Paper))
+                                Text(MarketWeather.change(it), style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 15.sp, color = Paper))
+                            }
                         }
                     }
                 }
-            }
-            OnPhone(if (wallpaperSet) "Wallpaper ✓" else "Wallpaper", "Set as wallpaper", fg, Modifier.weight(1f), onSetWallpaper) {
-                Box(Modifier.size(54.dp, 88.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, fg.copy(alpha = 0.4f), RoundedCornerShape(12.dp))) {
-                    SmallPainting(picture, 162, 264, Modifier.matchParentSize())
+                OnPhone(if (wallpaperSet) "Wallpaper ✓" else "Wallpaper", "Set as wallpaper", fg, Modifier.weight(1f), onSetWallpaper) {
+                    Box(Modifier.size(54.dp, 88.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, fg.copy(alpha = 0.4f), RoundedCornerShape(12.dp))) {
+                        SmallPainting(picture, 162, 264, Modifier.matchParentSize())
+                    }
                 }
             }
-        }
 
-        val dayAndNight = @Composable { Text("Day and night", style = TextStyle(fontFamily = Sans, fontSize = 16.sp, color = fg)) }
-        // Side by side, or one under the other when the phone's letters are large.
-        if (LocalDensity.current.fontScale <= 1.1f) Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { dayAndNight() }
-            ThemeRail(state.theme, onTheme, panel, dark, Modifier.width(184.dp))
-        } else Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            dayAndNight()
-            ThemeRail(state.theme, onTheme, panel, dark, Modifier.fillMaxWidth(), height = 50.dp)
+            val dayAndNight = @Composable { Text("Day and night", style = TextStyle(fontFamily = Sans, fontSize = 16.sp, color = fg)) }
+            // Side by side, or one under the other when the phone's letters are large.
+            if (LocalDensity.current.fontScale <= 1.1f) Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { dayAndNight() }
+                ThemeRail(state.theme, onTheme, panel, dark, Modifier.width(184.dp))
+            } else Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dayAndNight()
+                ThemeRail(state.theme, onTheme, panel, dark, Modifier.fillMaxWidth(), height = 50.dp)
+            }
+            if (signed) {
+                ListRow("What your signature painted", fg, onWorld)
+                ListRow("Switch wallet", fg, onSwitchWallet)
+            } else ListRow("See another sample world", fg, onNextSample)
+            ListRow("About, privacy and licenses", fg, onAbout)
+            if (signed) ListRow("Sign out", fg, onSignOut, leads = false)
         }
-        if (signed) {
-            ListRow("What your signature painted", fg, onWorld)
-            ListRow("Switch wallet", fg, onSwitchWallet)
-        } else ListRow("See another sample world", fg, onNextSample)
-        ListRow("About, privacy and licenses", fg, onAbout)
-        if (signed) ListRow("Sign out", fg, onSignOut, leads = false)
     }
 }
 
@@ -362,13 +363,7 @@ internal fun nameOf(id: String, state: UiState): String =
     (state.myTokens + TOKENS).find { it.id == id }?.name ?: state.coin?.takeIf { it.id == id }?.symbol ?: id.replace('-', ' ').replaceFirstChar { it.uppercase() }
 
 /** The same world on a kept day. The week of the token isn't kept on chain, so the far mountains are the world's own. */
-internal fun pictureOf(day: Day, world: Picture): Picture = world.copy(weather = MarketWeather.weather(tenths(day.change24h)), week = null)
-
-/**
- * Tenths of a percent are all anyone can see in a landscape: a smaller move doesn't repaint it. Cut, not rounded, so a
- * day never crosses into the next weather word (see MarketWeather.mood).
- */
-internal fun tenths(change: Double) = kotlin.math.truncate(change * 10) / 10
+internal fun pictureOf(day: Day, world: Picture): Picture = world.copy(weather = MarketWeather.weather(Picture.tenths(day.change24h)), week = null)
 
 // The icons, drawn with the same line: a sun over a hill, two windows onto days, a plus, an arrow leaving a tray.
 

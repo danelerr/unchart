@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import com.unchart.world.Mood
 import com.unchart.UiState
+import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
 import com.unchart.world.Develop
 import com.unchart.world.Land
@@ -256,62 +257,70 @@ fun ExplainOverlay(
         // A compact glass panel, never taller than 44% of the screen, so the sun, the dotted week and the seal it
         // explains stay in view above it. If large fonts need more room the words scroll; the way out always shows.
         val panel = rememberLayerBackdrop()
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-                .heightIn(max = maxHeight * 0.44f)
-                .glassPanel(backdrop, dark = true, radius = 28.dp, tint = 0.74f, exported = panel)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+        GlassPanel(
+            backdrop, dark = true,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(max = maxHeight * 0.44f),
+            radius = 28.dp, tint = 0.74f, exported = panel,
         ) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Text(
-                    coin?.let { MarketWeather.why(it, night) } ?: "A sample world. Follow a token and its market sets the weather.",
-                    style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
-                )
-                // What each number on the painting is, in one line: the sentence above already says what they mean.
-                Text(
-                    listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),
-                    Modifier.padding(top = 8.dp),
-                    style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
-                )
-                if (night) Text(
-                    if (state.theme == Theme.Night) "It's night because you chose it in Settings." else "It's night because your phone is in dark mode.",
-                    Modifier.padding(top = 2.dp),
-                    style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
-                )
-                if (coin != null) {
-                    // The same world on another day: drag, and let go to see it. The number follows the finger; the world is
-                    // painted once, when the finger lifts.
-                    val real = coin.change24h.toFloat().coerceIn(-SWING, SWING)
-                    var dragged by remember { mutableStateOf<Float?>(null) }
-                    val shown = dragged ?: state.preview?.toFloat() ?: real
-                    val change = if (dragged == null && state.preview == null) coin.change24h else shown.toDouble()
-                    val percent = (if (change < -0.05) "−" else if (change >= 0.05) "+" else "") + "%.1f%%".format(java.util.Locale.ENGLISH, kotlin.math.abs(change))
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                        Text("What if ${coin.symbol} had moved…", Modifier.weight(1f).padding(bottom = 3.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
-                        Text(percent, style = TextStyle(fontFamily = Fraunces, fontSize = 25.sp, lineHeight = 30.sp, color = Paper))
-                    }
-                    LiquidSlider(
-                        value = shown, range = -SWING..SWING,
-                        onChange = { dragged = it },
-                        onSettle = { dragged = null; onPreview((it * 10).roundToInt() / 10.0) },
-                        backdrop = panel, track = SwingTrack, description = "What if ${coin.symbol} had moved $percent in 24 hours",
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("−4% foggy", "flat", "+4% sunny").forEach { Text(it, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Paper.copy(alpha = 0.8f))) }
-                    }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     Text(
-                        if (dragged == null && state.preview == null) "That's its real day. Drag to see another one." else "It would be at ${MarketWeather.price(MarketWeather.priceIf(coin, change))}. A preview, not the real market.",
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
+                        coin?.let { MarketWeather.why(it, night) } ?: "A sample world. Follow a token and its market sets the weather.",
+                        style = TextStyle(fontFamily = Fraunces, fontSize = 17.sp, lineHeight = 22.sp, color = Paper),
                     )
+                    // What each number on the painting is, in one line: the sentence above already says what they mean.
+                    Text(
+                        listOfNotNull("1 Today", "2 The last 7 days".takeIf { ridge != null }, "3 Your wallet's seal".takeIf { sealed }).joinToString("   ·   "),
+                        Modifier.padding(top = 8.dp),
+                        style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Paper.copy(alpha = 0.85f)),
+                    )
+                    if (night) Text(
+                        if (state.theme == Theme.Night) "It's night because you chose it in Settings." else "It's night because your phone is in dark mode.",
+                        Modifier.padding(top = 2.dp),
+                        style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.85f)),
+                    )
+                    if (coin != null) {
+                        WhatIf(coin, state.preview, panel, onPreview)
+                    }
                 }
-            }
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                GlassChip(if (state.preview == null) "Got it" else "Back to today", panel, onClose, dark = true)
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                    GlassChip(if (state.preview == null) "Got it" else "Back to today", panel, onClose, dark = true)
+                }
             }
         }
     }
+}
+
+/**
+ * The same world on another day: drag, and let go to see it. The number follows the finger; the world is painted once,
+ * when the finger lifts. On its own so a moving finger recomposes this and not the panel around it.
+ */
+@Composable
+private fun WhatIf(coin: Coin, preview: Double?, panel: Backdrop, onPreview: (Double?) -> Unit) {
+    val real = coin.change24h.toFloat().coerceIn(-SWING, SWING)
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val shown = dragged ?: preview?.toFloat() ?: real
+    val change = if (dragged == null && preview == null) coin.change24h else shown.toDouble()
+    val percent = (if (change < -0.05) "−" else if (change >= 0.05) "+" else "") + "%.1f%%".format(java.util.Locale.ENGLISH, kotlin.math.abs(change))
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Text("What if ${coin.symbol} had moved…", Modifier.weight(1f).padding(bottom = 3.dp), style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper))
+        Text(percent, style = TextStyle(fontFamily = Fraunces, fontSize = 25.sp, lineHeight = 30.sp, color = Paper))
+    }
+    LiquidSlider(
+        value = shown, range = -SWING..SWING,
+        onChange = { dragged = it },
+        onSettle = { dragged = null; onPreview((it * 10).roundToInt() / 10.0) },
+        backdrop = panel, track = SwingTrack, description = "What if ${coin.symbol} had moved $percent in 24 hours",
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf("−4% foggy", "flat", "+4% sunny").forEach { Text(it, style = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Paper.copy(alpha = 0.8f))) }
+    }
+    Text(
+        if (dragged == null && preview == null) "That's its real day. Drag to see another one." else "It would be at ${MarketWeather.price(MarketWeather.priceIf(coin, change))}. A preview, not the real market.",
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = TextStyle(fontFamily = Sans, fontSize = 12.sp, lineHeight = 16.sp, color = Paper.copy(alpha = 0.9f), textAlign = TextAlign.Center),
+    )
 }
 
 private val markStyle = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Paper)

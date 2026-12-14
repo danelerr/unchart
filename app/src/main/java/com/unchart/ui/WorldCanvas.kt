@@ -7,7 +7,6 @@ import android.os.PowerManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,98 +14,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.unchart.world.Develop
 import com.unchart.world.PAINT_SCALE
 import com.unchart.world.RainPainter
 import com.unchart.world.Reveal
 import com.unchart.world.Sweep
-import com.unchart.world.WorldPainter
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositing
 
-/** The shaders that paint and move a world. */
-internal class Brushes {
-    val painter = WorldPainter()
-    val paint = ShaderBrush(painter.shader)
+/** The shaders that move a painting, compiled once and shared by the ones that pass through a canvas. */
+private class Brushes {
     val develop = Develop()
     val reveal = Reveal()
     val sweep = Sweep()
-}
-
-/** A painting's bands, each in its own offscreen layer: painted once, then reused wherever they are drawn. */
-internal class PaintingSurface {
-    private var size = IntSize.Zero
-    private val layers = ArrayList<GraphicsLayer>(BANDS)
-
-    /** Draws the bands painted so far, painting the ones that are new. */
-    fun DrawScope.draw(painting: Painting, brushes: Brushes, graphics: GraphicsContext) {
-        val whole = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt())
-        if (whole != this@PaintingSurface.size) {
-            release(graphics)
-            this@PaintingSurface.size = whole
-        }
-        val picture = painting.scene.picture
-        while (layers.size < painting.bands) {
-            val top = whole.height * layers.size / BANDS
-            val band = whole.height * (layers.size + 1) / BANDS - top
-            val layer = graphics.createGraphicsLayer().apply {
-                compositingStrategy = LayerCompositing.Offscreen
-                topLeft = IntOffset(0, top)
-            }
-            layers += layer
-            layer.record(IntSize(whole.width, band)) {
-                // Still: no clock, and no rain (it falls in its own layer, see [Rain]).
-                brushes.painter.update(picture.dna, picture.weather.copy(rain = 0f), whole.width.toFloat(), whole.height.toFloat(), 0f,
-                    picture.genesis, picture.week?.toFloatArray(), picture.sealed, picture.night)
-                translate(top = -top.toFloat()) { drawRect(brushes.paint, Offset(0f, top.toFloat()), Size(whole.width.toFloat(), band.toFloat())) }
-            }
-        }
-        layers.forEach { drawLayer(it) }
-    }
-
-    fun release(graphics: GraphicsContext) {
-        layers.forEach(graphics::releaseGraphicsLayer)
-        layers.clear()
-        size = IntSize.Zero
-    }
-}
-
-/**
- * Where the next painting is painted, before anyone sees it: behind the world, at the size it will be shown from. Put
- * it outside the content the glass refracts.
- */
-@Composable
-internal fun Upcoming(stage: WorldStage) {
-    val painting = stage.coming ?: return
-    val graphics = LocalGraphicsContext.current
-    key(painting) {
-        DisposableEffect(painting) { onDispose { if (painting !in stage.paintings) painting.surface.release(graphics) } }
-        Box(
-            Modifier.fillMaxSize().layout { measurable, constraints ->
-                val world = measurable.measure(scaled(constraints))
-                layout(constraints.maxWidth, constraints.maxHeight) { world.place(0, 0) }
-            }.drawBehind { with(painting.surface) { draw(painting, stage.brushes, graphics) } },
-        )
-    }
 }
 
 /** PAINT_SCALE of the space given. */
@@ -116,19 +46,15 @@ private fun scaled(space: Constraints) = Constraints.fixed(
 )
 
 /**
- * Draws the [stage]'s paintings full screen, over blank paper. Each watercolor is painted once:
- * - Into offscreen layers, one per band. While nothing in them changes, the GPU reuses them, also for the glass
- *   panels that refract the painting (hardware layers:
- *   https://developer.android.com/topic/performance/hardware-accel#layers ·
- *   https://developer.android.com/develop/ui/compose/graphics/draw/modifiers#compositing-strategy).
- * - Every animation is a RenderEffect (or the opacity) over those stored layers, so it never repaints the watercolor:
- *   https://developer.android.com/reference/android/graphics/RenderEffect#createRuntimeShaderEffect(android.graphics.RuntimeShader,%20java.lang.String)
+ * Draws the [stage]'s paintings full screen, over blank paper. Each one is a finished image (see PaintedWorlds), and
+ * every animation is a RenderEffect (or the opacity) over it, so nothing here ever paints the watercolor:
+ * https://developer.android.com/reference/android/graphics/RenderEffect#createRuntimeShaderEffect(android.graphics.RuntimeShader,%20java.lang.String)
  * Progress is read while drawing, so an animation never recomposes the screen:
  * https://developer.android.com/develop/ui/compose/performance/bestpractices#defer-reads
  */
 @Composable
 fun WorldCanvas(stage: WorldStage, modifier: Modifier = Modifier) {
-    val brushes = stage.brushes
+    val brushes = remember { Brushes() }
     Box(modifier.drawBehind { drawRect(paperAt(stage.said.picture.night)) }) {
         for (painting in stage.paintings) key(painting) { PaintingLayer(painting, brushes) }
     }
@@ -142,8 +68,6 @@ fun WorldCanvas(stage: WorldStage, modifier: Modifier = Modifier) {
 @Composable
 private fun PaintingLayer(painting: Painting, brushes: Brushes) {
     val picture = painting.scene.picture
-    val graphics = LocalGraphicsContext.current
-    DisposableEffect(painting) { onDispose { painting.surface.release(graphics) } }
     Box(
         Modifier.layout { measurable, constraints ->
             val w = constraints.maxWidth
@@ -158,7 +82,12 @@ private fun PaintingLayer(painting: Painting, brushes: Brushes) {
                     scaleX = w / sw.toFloat()
                     scaleY = h / sh.toFloat()
                     val progress = if (painting.effect == Effect.None) 1f else painting.progress
-                    alpha = if (painting.effect == Effect.Fade) 1f - progress else 1f
+                    alpha = when (painting.effect) {
+                        Effect.Fade -> 1f - progress
+                        // The first thing seen: the drained painting comes up from the paper as its color starts back.
+                        Effect.Develop -> (progress * 14f).coerceAtMost(1f)
+                        else -> 1f
+                    }
                     val shader: RuntimeShader? = when (painting.effect) {
                         Effect.None, Effect.Fade -> null
                         Effect.Develop -> brushes.develop.also {
@@ -177,7 +106,9 @@ private fun PaintingLayer(painting: Painting, brushes: Brushes) {
             }
         },
     ) {
-        Box(Modifier.fillMaxSize().drawBehind { with(painting.surface) { draw(painting, brushes, graphics) } })
+        Box(Modifier.fillMaxSize().drawBehind {
+            painting.image?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
+        })
     }
 }
 

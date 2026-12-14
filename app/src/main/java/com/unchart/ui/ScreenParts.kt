@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,15 +113,10 @@ internal fun GlassSheet(
     )
     // Above the navigation bar, and above the keyboard when typing a search.
     Box(Modifier.fillMaxSize().statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glassPanel(backdrop, dark, tint = 0.52f, exported = sheetBackdrop, layerBlock = sheetLayer(progress))
-                .swallowTaps()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = horizontalPadding, vertical = 22.dp),
-        ) {
-            content(sheetBackdrop)
+        GlassPanel(backdrop, dark, Modifier.fillMaxWidth().swallowTaps(), tint = 0.52f, exported = sheetBackdrop, layerBlock = remember(progress) { sheetLayer(progress) }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontalPadding, vertical = 22.dp)) {
+                content(sheetBackdrop)
+            }
         }
     }
 }

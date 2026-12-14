@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -53,7 +54,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.unchart.UiState
 import com.unchart.market.Coin
 import com.unchart.market.MarketWeather
-import com.unchart.world.Weather
+import com.unchart.world.PaintedWorlds
+import com.unchart.world.Picture
 import com.unchart.world.WorldDna
 
 @Composable
@@ -107,7 +109,8 @@ fun WorldScreen(
     val wanted by rememberUpdatedState(sceneOf(state, dna, signed, wantNight))
     // The only owner of the painting and its transitions. A new world arrives from the signature or as squares; any
     // other change sweeps out from the sun. See [WorldStage].
-    val stage = remember { WorldStage(wanted, newWorld = state.justPainted, intro = state.signature != null) }
+    val screen = LocalWindowInfo.current.containerSize
+    val stage = remember { WorldStage(wanted, newWorld = state.justPainted, intro = state.signature != null) { PaintedWorlds.paint(it, screen.width, screen.height) } }
     val latest by rememberUpdatedState(state)
     // The world never changes under a sheet (the person is reading, and repainting under its glass costs twice as
     // much): it waits until the sheet has left.
@@ -118,7 +121,7 @@ fun WorldScreen(
             wanted = { if (covered) null else wanted },
             signature = { latest.justPainted && latest.signature != null },
             // Shows what the signature made, or the explanation the first time.
-            onShown = { if (latest.justPainted && stage.said.picture.dna === latest.dna) onRevealDone() },
+            onShown = { if (latest.justPainted && stage.said.picture.dna == latest.dna) onRevealDone() },
         )
     }
     // What the words describe is what the landscape shows: both change together.
@@ -171,7 +174,6 @@ fun WorldScreen(
         lerp(Color((if (dark) said.picture.dna.palette.atNight() else said.picture.dna.palette).layers.last()), Ink, 0.62f), tween(400), label = "land")
 
     Box(Modifier.fillMaxSize()) {
-        Upcoming(stage)
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             WorldCanvas(stage, Modifier.fillMaxSize())
             Box(
@@ -297,9 +299,6 @@ private fun Notice(message: String, backdrop: Backdrop, dark: Boolean, progress:
 /** The scene the current state asks for. */
 private fun sceneOf(state: UiState, dna: WorldDna, signed: Boolean, night: Boolean): Scene {
     val coin = state.coin
-    val weather = state.preview?.let { MarketWeather.weather(it) }
-        ?: coin?.let { MarketWeather.weather(tenths(it.change24h), tenths(it.change1h)) }
-        ?: Weather.Clear
-    val today = Picture(dna, weather, coin?.horizon?.takeIf { it.size == 56 }?.asList(), genesis = signed && state.seeker?.isGenesis == true, sealed = signed, night = night)
+    val today = Picture.today(dna, coin, signed, genesis = state.seeker?.isGenesis == true, night = night, weather = state.preview?.let { MarketWeather.weather(it) })
     return state.day?.let { Scene(pictureOf(it, today), coin, day = it) } ?: Scene(today, coin, state.preview)
 }

@@ -229,11 +229,11 @@ and the way Google's own Pixel wallpapers work:
   one request with the app and the widgets; offline, the wait between tries doubles up to 30 minutes; the 30-minute
   widget worker runs only while a widget is placed and the battery isn't low, and paints only the widgets placed;
 - the wallet's .skr name and Genesis Token are read again after 6 hours, not every time the app opens;
-- in the app, the painting lives in an offscreen layer and is painted only when the world, the weather or the week
-  changes, so the glass refracts a stored image (measured on a Samsung S23: from ~110 ms per frame to no frames at
-  rest). Every animation and the rain are drawn over that stored image, never by painting the watercolor again;
-- the next painting is painted out of sight in 12 bands, one per frame, with the current one still on screen, so no
-  single frame carries the whole watercolor on a modest GPU.
+- each world is painted once, off the main thread and in small bands, into an image on the GPU that the app, the
+  wallpaper and its preview share (they run in the same process): going home from the app paints nothing, and coming
+  back shows the world at once;
+- every animation and the rain are drawn over that image, never by painting the watercolor again, and the glass panels
+  are laid behind their content, so a slider moving on one draws the slider and not the panel.
 
 Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, normal thermal state): following another token, 119
 frames, 1.7 % late; going to Days, 121 frames, 4 % late; opening You for the first time, when it paints the widgets'
