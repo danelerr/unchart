@@ -33,6 +33,11 @@ class MarketWeatherTest {
         }
     }
 
+    /** Read again from storage, the same reading is equal: nothing on screen has to change. */
+    @Test fun equalReadingsAreEqual() {
+        assertEquals(coin(1.0).copy(horizon = List(56) { it / 56f }), coin(1.0).copy(horizon = List(56) { it / 56f }))
+    }
+
     @Test fun movementIsBoundedEvenOnExtremeDays() {
         assertEquals(1f, MarketWeather.score(coin(57.0)))
         assertEquals(-1f, MarketWeather.score(coin(-77.0)))

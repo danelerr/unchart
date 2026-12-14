@@ -25,7 +25,7 @@ data class Coin(
     val change7d: Double = Double.NaN,
     val updatedAt: Long = fetchedAt,
     /** The last 7 days, 56 points between 0 and 1 (CoinGecko sparkline): the farthest ridge of the world. */
-    val horizon: FloatArray = FloatArray(0),
+    val horizon: List<Float> = emptyList(),
     /** The coin's icon, from CoinGecko. */
     val image: String? = null,
 )
@@ -138,7 +138,7 @@ object MarketClient {
                 c.optDouble("change1h", 0.0), c.optDouble("change24h", Double.NaN), now,
                 change7d = c.optDouble("change7d", Double.NaN),
                 updatedAt = timestamp(c.optString("updatedAt")),
-                horizon = FloatArray(h?.length() ?: 0) { j -> h!!.optDouble(j, 0.5).toFloat() },
+                horizon = List(h?.length() ?: 0) { j -> h!!.optDouble(j, 0.5).toFloat() },
                 image = c.optString("image").takeIf { it.startsWith("https://") })
         }
     }

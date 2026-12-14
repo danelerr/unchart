@@ -39,9 +39,9 @@ class WorldStageTest {
     }
 
     private val world = WorldDna.demo(0)
-    private fun coin(id: String, change: Double) = Coin(id, id.uppercase(), 1.0, 0.0, change, 1L, horizon = FloatArray(56) { it / 56f })
+    private fun coin(id: String, change: Double) = Coin(id, id.uppercase(), 1.0, 0.0, change, 1L, horizon = List(56) { it / 56f })
     private fun scene(coin: Coin?, night: Boolean = false, preview: Double? = null, dna: WorldDna = world, genesis: Boolean = false) = Scene(
-        Picture(dna, preview?.let { MarketWeather.weather(it) } ?: coin?.let(MarketWeather::weather) ?: Weather.Clear, coin?.horizon?.asList(), genesis = genesis, night = night),
+        Picture(dna, preview?.let { MarketWeather.weather(it) } ?: coin?.let(MarketWeather::weather) ?: Weather.Clear, coin?.horizon, genesis = genesis, night = night),
         coin, preview,
     )
 

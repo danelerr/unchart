@@ -97,7 +97,7 @@ private fun worldImage(world: WidgetWorld, kind: String): ImageProvider? = Widge
 
 /** What a widget's painting shows: the same key means the same painting. */
 private fun imageKey(world: WidgetWorld, kind: String) = listOf(
-    kind, world.dna.seedHex, world.weather, world.coin?.horizon?.contentHashCode(), world.signed, world.seeker?.isGenesis, world.night,
+    kind, world.dna.seedHex, world.weather, world.coin?.horizon?.hashCode(), world.signed, world.seeker?.isGenesis, world.night,
 ).joinToString("|")
 
 // Glance reuses a running composition for subsequent updateAll calls. Read its revision inside
@@ -241,7 +241,7 @@ object Widgets {
                 if (images.containsKey(k)) continue
                 images[k] = WorldSnapshot.render(
                     world.dna, world.weather, w, h,
-                    genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon, sealed = kind == "window" && world.signed,
+                    genesis = world.seeker?.isGenesis == true, horizon = world.coin?.horizon?.toFloatArray(), sealed = kind == "window" && world.signed,
                     night = world.night,
                 )
                 // Only the latest painting of each kind is kept. The one before goes once this one is ready.

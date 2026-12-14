@@ -37,7 +37,7 @@ data class Picture(
         fun today(dna: WorldDna, coin: Coin?, signed: Boolean, genesis: Boolean, night: Boolean, weather: Weather? = null) = Picture(
             dna = dna,
             weather = weather ?: coin?.let { MarketWeather.weather(tenths(it.change24h), tenths(it.change1h)) } ?: Weather.Clear,
-            week = coin?.horizon?.takeIf { it.size == 56 }?.asList(),
+            week = coin?.horizon?.takeIf { it.size == 56 },
             genesis = signed && genesis,
             sealed = signed,
             night = night,

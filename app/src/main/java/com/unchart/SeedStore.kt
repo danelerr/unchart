@@ -50,7 +50,7 @@ class SeedStore(context: Context, name: String = "unchart") {
                 fetchedAt = prefs.getLong(KEY_COIN_AT, 0L),
                 updatedAt = prefs.getLong("source_time", 0L),
                 change7d = prefs.getFloat(KEY_COIN_7D, Float.NaN).toDouble(),
-                horizon = prefs.getString(KEY_COIN_HORIZON, "").orEmpty().split(',').mapNotNull { it.toFloatOrNull() }.toFloatArray(),
+                horizon = prefs.getString(KEY_COIN_HORIZON, "").orEmpty().split(',').mapNotNull { it.toFloatOrNull() },
                 image = prefs.getString(KEY_COIN_IMAGE, null),
             )
         }
