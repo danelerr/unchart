@@ -12,11 +12,11 @@ Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam)
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
 
 <p>
-  <img src="site/public/shots/home.webp" width="155" alt="The live wallpaper with two token stickers, SOL and BONK, and the Why widget: WIF rose 1.6% today, its week in squares">
+  <img src="site/public/shots/home.webp" width="155" alt="The live wallpaper with two token stickers, MON and SKR, and the Why widget: MON rose 8.0% today, its week in squares">
   <img src="site/public/shots/today.webp" width="155" alt="Today: the token's day is the weather, with CoinGecko data">
   <img src="site/public/shots/why.webp" width="155" alt="Why am I seeing this: the reason in words and the token's week on the mountains">
   <img src="site/public/shots/sticker.webp" width="155" alt="Making a token sticker: which token, in what shape and color">
-  <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, sunny and foggy">
+  <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, foggy and sunny">
 </p>
 
 **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
@@ -335,7 +335,7 @@ upgradeable loader by script.
 Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dapp-store/submit-new-app):
 
 - a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.3;
-- [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, seven 1080×1920 screenshots and the listing
+- [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, eight 1080×1920 screenshots and the listing
   text ([`publishing/listing.md`](publishing/listing.md));
 - [privacy policy](https://unchart.parmelia.workers.dev/privacy) and
   [terms](https://unchart.parmelia.workers.dev/terms), linked inside the app as the developer agreement asks.

@@ -14,7 +14,7 @@ Everything the [Publisher Portal](https://publish.solanamobile.com) asks for, fo
 | Category | Lifestyle / Personalization (the closest the portal offers) |
 | Icon | [`icon-512.png`](icon-512.png) (512×512, opaque) |
 | Banner | [`banner-1200x600.png`](banner-1200x600.png) |
-| Screenshots | [`screenshots/`](screenshots/): seven at 1080×1920 (9:16), under 3 MB each |
+| Screenshots | [`screenshots/`](screenshots/): eight at 1080×1920 (9:16), under 3 MB each |
 | Website | https://unchart.parmelia.workers.dev |
 | Privacy policy | https://unchart.parmelia.workers.dev/privacy |
 | Terms of service | https://unchart.parmelia.workers.dev/terms |
