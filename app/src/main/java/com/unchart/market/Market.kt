@@ -287,6 +287,9 @@ object MarketWeather {
     fun isStale(coin: Coin, now: Long = System.currentTimeMillis()) =
         coin.updatedAt <= 0 || now - coin.updatedAt > 15 * 60_000L
 
+    /** Not asked for in a while. Apart from [isStale]: CoinGecko's own last price of a small token may be older than that. */
+    fun isOld(coin: Coin, now: Long = System.currentTimeMillis()) = now - coin.fetchedAt > 15 * 60_000L
+
     fun time(coin: Coin): String = if (coin.updatedAt <= 0) "Time unknown" else
         java.time.Instant.ofEpochMilli(coin.updatedAt).atZone(java.time.ZoneId.systemDefault())
             .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm", java.util.Locale.ENGLISH))

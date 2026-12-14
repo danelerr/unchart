@@ -1,5 +1,10 @@
 package com.unchart.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +42,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -118,7 +124,9 @@ internal fun ColumnScope.TodayPage(
         if (!wallpaperSet) GlassChip("Set as wallpaper", backdrop, onSetWallpaper, dark = dark)
     }
     // Why the weather is this one: the sentence itself opens the answer, and the round glass at its end says so. Round
-    // glass is always a tool (share, why, more tokens), and they share the same edge.
+    // glass is always a tool (share, why, more tokens), and they share the same edge. When what is here is old, the
+    // tool is the one to read the market again.
+    val old = coin == null || state.offline || MarketWeather.isOld(coin)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).clickable(enabled = coin != null, role = Role.Button, onClickLabel = "Why am I seeing this?", onClick = onWhy).padding(start = 8.dp)) {
             Text(
@@ -130,16 +138,13 @@ internal fun ColumnScope.TodayPage(
                 else (if (state.connected) "Last read: " else "Offline. Last read: ") + MarketWeather.because(coin),
                 style = onLand(16, 22),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Powered by CoinGecko API" + coin?.let { " · " + MarketWeather.time(it) }.orEmpty(), Modifier.padding(vertical = 3.dp), style = onLand(12, 16))
-                if (state.offline || coin == null || MarketWeather.isStale(coin)) {
-                    OnLandLink(if (state.refreshing) "Refreshing…" else if (coin == null) "Retry" else "Refresh", "Read the market again", onRefresh, 12)
-                }
-            }
+            Text("Powered by CoinGecko API" + coin?.let { " · " + MarketWeather.time(it) }.orEmpty(), Modifier.padding(vertical = 3.dp), style = onLand(12, 16))
         }
-        if (coin != null) Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
-            LiquidButton(onWhy, backdrop, Modifier.size(46.dp).semantics { contentDescription = "Why am I seeing this?" }, dark = dark, height = 46.dp, tint = 0.36f, onClickLabel = "Why am I seeing this?") {
-                Text("?", style = TextStyle(fontFamily = Fraunces, fontSize = 22.sp, lineHeight = 24.sp, color = Paper))
+        Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+            val action = if (!old) "Why am I seeing this?" else if (state.refreshing) "Reading the market" else "Read the market again"
+            LiquidButton(if (old) onRefresh else onWhy, backdrop, Modifier.size(46.dp).semantics { contentDescription = action }, dark = dark, height = 46.dp, tint = 0.36f, onClickLabel = action) {
+                if (old) RefreshIcon(Paper, turning = state.refreshing)
+                else Text("?", style = TextStyle(fontFamily = Fraunces, fontSize = 22.sp, lineHeight = 24.sp, color = Paper))
             }
         }
     }
@@ -330,9 +335,9 @@ private fun ListRow(text: String, fg: Color, onClick: () -> Unit, leads: Boolean
 
 /** A short word to tap, written on the painting like the rest of the sentence. */
 @Composable
-private fun OnLandLink(text: String, action: String, onClick: () -> Unit, size: Int = 16) {
+private fun OnLandLink(text: String, action: String, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = action, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = onLand(size, size + 6, FontWeight.SemiBold).copy(textDecoration = TextDecoration.Underline))
+        Text(text, maxLines = 1, softWrap = false, style = onLand(16, 22, FontWeight.SemiBold).copy(textDecoration = TextDecoration.Underline))
     }
 }
 
@@ -385,6 +390,21 @@ private fun PlusIcon(color: Color) = Canvas(Modifier.size(20.dp)) {
     val w = size.width
     drawLine(color, Offset(w * 0.5f, w * 0.12f), Offset(w * 0.5f, w * 0.88f), 1.8.dp.toPx(), StrokeCap.Round)
     drawLine(color, Offset(w * 0.12f, w * 0.5f), Offset(w * 0.88f, w * 0.5f), 1.8.dp.toPx(), StrokeCap.Round)
+}
+
+/** An arrow going round. It turns while the market is being read, and only then. */
+@Composable
+private fun RefreshIcon(color: Color, turning: Boolean) {
+    val turn = if (turning) rememberInfiniteTransition(label = "reading").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "turn") else null
+    Canvas(Modifier.size(20.dp).graphicsLayer { rotationZ = turn?.value ?: 0f }) {
+        val w = size.width
+        val line = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(Path().apply {
+            arcTo(androidx.compose.ui.geometry.Rect(Offset(w * 0.5f, w * 0.5f), w * 0.37f), 20f, 295f, forceMoveTo = true)
+            lineTo(w * 0.94f, w * 0.42f)
+            moveTo(w * 0.94f, w * 0.16f); lineTo(w * 0.94f, w * 0.42f); lineTo(w * 0.68f, w * 0.42f)
+        }, color, style = line)
+    }
 }
 
 @Composable
