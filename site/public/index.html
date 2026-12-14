@@ -144,6 +144,40 @@
   .spec code { font: 500 13px var(--mono); overflow-wrap: anywhere; }
   .ok { color: #2F6B45; }
 
+  /* Light on battery: a day as 1,440 squares, one per minute */
+  .light { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 56px; align-items: end; margin-bottom: 40px; }
+  .light .sub { margin-bottom: 0; }
+  .power { margin: 26px 0 0; display: grid; gap: 14px; }
+  .power div { margin: 0; }
+  .power dt { font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+  .power dd { margin: 0; display: flex; align-items: center; gap: 12px; font: 700 19px/1 var(--display); letter-spacing: -0.01em; }
+  .power dd::before { content: ""; height: 12px; flex: 0 0 calc((100% - 70px) * 0.34); background: var(--ink); }
+  .power dd.seeker::before { flex-basis: calc(100% - 70px); background: rgba(22, 20, 26, 0.16); }
+  .power dd a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .day { margin: 0; }
+  .day svg { display: block; width: 100%; height: auto; }
+  .day figcaption { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .day figcaption span { display: block; padding-left: 22px; position: relative; }
+  .day figcaption span::before { content: ""; position: absolute; left: 0; top: 5px; width: 12px; height: 12px; background: rgba(22, 20, 26, 0.16); }
+  .day figcaption .moving::before { background: #F08A4B; }
+  .day figcaption b { display: block; color: var(--ink); font: 700 19px/1.2 var(--display); letter-spacing: -0.01em; margin-bottom: 4px; }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); background: rgba(255, 255, 255, 0.35); }
+  .facts div { padding: 22px 22px 24px; border-right: 1px solid var(--line); }
+  .facts div:last-child { border-right: 0; }
+  .facts h3 { font: 800 22px/1 var(--display); text-transform: uppercase; letter-spacing: -0.01em; margin: 0 0 10px; }
+  .facts p { margin: 0; color: var(--muted); font-size: 14px; }
+  .facts b { color: var(--ink); font-weight: 500; }
+  .measured { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-top: 0; background: rgba(255, 255, 255, 0.35); }
+  .measured caption { caption-side: bottom; text-align: left; padding-top: 14px; font-size: 12px; color: var(--muted); }
+  .measured th, .measured td { text-align: left; vertical-align: bottom; padding: 16px 22px; border-top: 1px solid var(--line); font-weight: 400; }
+  .measured thead th { border-top: 0; padding-bottom: 4px; }
+  .measured tbody tr:first-child > * { border-top: 0; }
+  .measured tbody th { width: 40%; }
+  .measured td { width: 30%; font: 700 24px/1.1 var(--display); letter-spacing: -0.01em; color: var(--muted); }
+  .measured td:last-child { color: var(--ink); }
+  .measured td::after { content: ""; display: block; margin-top: 8px; height: 6px; width: var(--part, 100%); min-width: 3px; background: rgba(22, 20, 26, 0.16); }
+  .measured td:last-child::after { background: var(--ink); }
+
   .end { text-align: center; padding: 120px 0 90px; }
   .end h2 { margin: 12px auto 28px; }
   .end .actions { justify-content: center; }
@@ -174,7 +208,12 @@
     .stage { flex-direction: column; align-items: center; gap: 18px; padding-right: 0; }
     .try { position: relative; left: auto; bottom: auto; width: min(380px, 100%); }
     .bar nav { display: none; }
-    .weathers, .also, .nights { grid-template-columns: minmax(0, 1fr); }
+    .weathers, .also, .nights, .light, .facts { grid-template-columns: minmax(0, 1fr); }
+    .light { gap: 34px; }
+    .facts div { border-right: 0; border-bottom: 1px solid var(--line); }
+    .facts div:last-child { border-bottom: 0; }
+    .measured th, .measured td { padding: 14px 12px; }
+    .measured td { font-size: 19px; }
     .nights figure { border-right: 0; border-bottom: 1px solid var(--line); }
     .weather, .also p { border-right: 0; border-bottom: 1px solid var(--line); }
     .worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -190,7 +229,7 @@
   <div class="wrap">
     <a class="word" href="/" aria-label="Unchart home">UNCHART<i aria-hidden="true" id="word-sun"></i></a>
     <nav aria-label="Sections">
-      <a href="#read">How it reads</a><a href="#yours">Yours alone</a><a href="#seeker">On your Seeker</a><a href="#faq">Questions</a>
+      <a href="#read">How it reads</a><a href="#yours">Yours alone</a><a href="#seeker">On your Seeker</a><a href="#light">Light on battery</a><a href="#faq">Questions</a>
     </nav>
     <a class="chip" href="/unchart.apk" download>Download APK ↓</a>
   </div>
@@ -207,7 +246,7 @@
           <a class="btn dark" href="/unchart.apk" download>↓ Download for Android</a>
           <a class="btn ghost" href="https://github.com/danelerr/unchart">→ Read the code</a>
         </div>
-        <p class="fine">Android 13+ · built for Solana Seeker · devnet test build · market data by CoinGecko</p>
+        <p class="fine">Android 13+ · built for Solana Seeker · devnet test build · market data by CoinGecko<br>This page shows version 1.3, on its way. The download is 1.2.</p>
       </div>
 
       <div class="stage">
@@ -258,9 +297,9 @@
       <h2>Your wallet paints it, and signs it.</h2>
       <p class="sub">Sign one plain-text message with your Seeker wallet. Its 64 bytes choose one of 16 palettes and turn it to your own tint, lay out the land, sharpen or soften the mountains, size the sun, pick the clouds, grow firs or raise rocks from the sea, set how the brush paints, and become your seal: 8×8 squares stamped in vermilion, like a painter's chop. Same wallet, same world, on any phone. Nothing is stored on a server.</p>
       <div class="steps">
-        <figure><img src="/shots/signature-bytes.webp" alt="Your signature: 64 bytes drawn as squares of ink" loading="lazy"><figcaption><b>1</b> Sign once. 64 bytes only your wallet can make.</figcaption></figure>
-        <figure><img src="/shots/signature-seal.webp" alt="The bytes become a red 8 by 8 seal" loading="lazy"><figcaption><b>2</b> They become your seal, stamped on everything Unchart paints for you.</figcaption></figure>
-        <figure><img src="/shots/world.webp" alt="Your world: the seal and the traits the signature picked" loading="lazy" style="object-position:50% 60%"><figcaption><b>3</b> And they paint your world. The app tells you what they picked.</figcaption></figure>
+        <figure><img src="/shots/signature-bytes.webp?v=3" alt="Your signature: 64 bytes drawn as squares of ink" loading="lazy"><figcaption><b>1</b> Sign once. 64 bytes only your wallet can make.</figcaption></figure>
+        <figure><img src="/shots/signature-seal.webp?v=3" alt="The bytes become a red 8 by 8 seal" loading="lazy"><figcaption><b>2</b> They become your seal, stamped on everything Unchart paints for you.</figcaption></figure>
+        <figure><img src="/shots/signature-world.webp" alt="Your world: the seal and what the signature picked, saffron colors, a valley with firs, rolling hills and a big sun on the right" loading="lazy"><figcaption><b>3</b> And they paint your world. The app tells you what they picked.</figcaption></figure>
       </div>
       <p class="sub" style="margin:46px 0 22px">Eight wallets, eight worlds, on the same sunny day:</p>
       <div class="worlds">
@@ -282,12 +321,54 @@
       <h2>Wallpaper, widgets, lock screen.</h2>
       <p class="sub">Screens from the app as it runs today, on a test wallet.</p>
       <div class="shots">
-        <figure class="shot"><div class="frame"><img src="/shots/today.webp" alt="Unchart on a phone: Clear, SOL barely moved in 24 hours, the far mountains are its last 7 days, with glass buttons to ask why, set the wallpaper, add widgets and register the world" loading="lazy"></div><h3>Today, in one word</h3><p>Your token's weather, and your seal at the top and on the painting.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/world.webp" alt="Your world: the seal, the traits the signature picked, Register my world, Switch wallet and Sign out" loading="lazy"></div><h3>Your world</h3><p>What your signature picked, in words. Register it on Solana, switch wallets or sign out.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/week.webp" alt="Why am I seeing this: the reason in words over the painting, the dotted 7-day line on the far mountains, and what-if previews" loading="lazy"></div><h3>Why am I seeing this?</h3><p>The reason in words, from CoinGecko's numbers. The sun is today, the far mountains are the last 7 days, the seal is you.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/tokens.webp" alt="Follow a token: SOL, SKR, JUP, BONK, WIF and BTC with their 24 hour and 7 day changes, and a search box for any token on CoinGecko" loading="lazy"></div><h3>Your tokens</h3><p>Start with six, add any token CoinGecko lists, take out the ones you don't want.</p></figure>
-        <figure class="shot"><div class="frame"><img src="/shots/home.webp" alt="Home screen with the Unchart wallpaper and the Window widget: Sunny, JUP plus 4.4% in 24 hours, with the seal" loading="lazy"></div><h3>Home and lock screen</h3><p>The live wallpaper and the Window widget, with CoinGecko and the time of the reading.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/home.webp?v=3" alt="Home screen with the Unchart live wallpaper, the Window widget (Sunny, JUP rose 1.7% in 24 hours) and the Seal, a small circle with the same token" loading="lazy"></div><h3>Home and lock screen</h3><p>The live wallpaper and two widgets, the Window and the Seal. Each one names the token, its day and when CoinGecko was read.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/today.webp?v=3" alt="Today in Unchart: Sunny, JUP rose 1.7% in 24 hours, a row of five tokens and three tabs, Today, Days and You" loading="lazy"></div><h3>Today, in one word</h3><p>Sunny, clear or foggy, and why in one line. Your first five tokens are a tap away, in the order you choose.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/why.webp?v=3" alt="Why am I seeing this: the reason in words, the dotted 7-day line on the far mountains, the seal, and a slider to see the token on another day" loading="lazy"></div><h3>Why am I seeing this?</h3><p>The reason in words, from CoinGecko's numbers. Drag the slider and the world shows another day.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/days.webp?v=3" alt="Days: three kept days as small paintings, clear, sunny and foggy, with the world back on the sunny one" loading="lazy"></div><h3>Days worth keeping</h3><p>Keep today on Solana, free on devnet, and your world can go back to its weather. Share any of them as an image.</p></figure>
+        <figure class="shot"><div class="frame"><img src="/shots/you.webp?v=3" alt="You: the wallet's seal, registered on Solana, previews of the widgets and the wallpaper, day or night, and the wallet's options" loading="lazy"></div><h3>You</h3><p>Your seal, your widgets, day or night, and what your signature painted.</p></figure>
       </div>
+    </div>
+  </section>
+
+  <section id="light">
+    <div class="wrap">
+      <div class="light">
+        <div>
+          <span class="label">Light on battery</span>
+          <h2>Paints once. Then it rests.</h2>
+          <p class="sub">A wallpaper is there all day, so most of the work went into making it do nothing. And we tuned it on a 2020 phone with a third of a Seeker's graphics power: what runs well there should have room to spare on yours.</p>
+          <dl class="power">
+            <div><dt>POCO X3 NFC, where we measure</dt><dd><a href="https://benchmarks.ul.com/hardware/phone/Xiaomi+Poco+X3+NFC+review">1,113</a></dd></div>
+            <div><dt>Solana Seeker, what you hold</dt><dd class="seeker"><a href="https://benchmarks.ul.com/hardware/phone/Solana+Mobile+Seeker+review">3,276</a></dd></div>
+            <div class="fine">3DMark Wild Life, graphics score. More is faster.</div>
+          </dl>
+        </div>
+        <figure class="day">
+          <svg viewBox="0 0 597 237" role="img" aria-label="1,440 small squares, one for each minute of a day. Fewer than two are colored: the time the wallpaper moves.">
+            <defs><pattern id="minute" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="rgba(22,20,26,0.16)"/></pattern></defs>
+            <rect width="597" height="237" fill="url(#minute)"/>
+            <rect width="7" height="7" fill="#F08A4B"/><rect x="10" width="4.9" height="7" fill="#F08A4B"/>
+          </svg>
+          <figcaption>
+            <span class="moving"><b>1 min 42 s moving</b>Sixty looks at your phone on a clear day: the color takes 1.7 seconds to come back each time.</span>
+            <span><b>The rest of the day, still</b>Each square is a minute. In the grey ones the wallpaper draws nothing: ten minutes on the home screen, with both widgets, took 0.01 seconds of processor time.</span>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="facts">
+        <div><h3>The wallpaper</h3><p>The painting is made once and kept as an image. The color comes back <b>only after the screen was off for 30 seconds</b>, or when the weather changes. In Battery Saver, or if the phone runs hot, it stays still.</p></div>
+        <div><h3>The widgets</h3><p>They read the market <b>every 30 minutes at most</b>, 375 bytes of data each time, and wait if the battery is low or there is no connection. Only the ones on your home screen are painted. With none there, nothing runs.</p></div>
+        <div><h3>The app</h3><p>At rest it draws <b>0 frames</b>, and a test fails if that ever changes. One request reads all your tokens. Leaving the app stops its work.</p></div>
+      </div>
+      <table class="measured">
+        <caption>Measured on the POCO X3 NFC, version 1.3, December 2026. <a href="https://github.com/danelerr/unchart#battery">What we did and how it was measured</a>. The ten minutes at rest were measured on an Android 16 emulator. 3DMark scores are the medians published by UL, read on December 14, 2026.</caption>
+        <thead><tr><th scope="col"><span class="label">On that phone</span></th><th scope="col"><span class="label">Before</span></th><th scope="col"><span class="label">Now</span></th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Painting a whole world, on the GPU</th><td>970 ms</td><td style="--part:3%">29 ms</td></tr>
+          <tr><th scope="row">Late frames while the token list opens</th><td>30%</td><td style="--part:10%">3%</td></tr>
+          <tr><th scope="row">Slowest frame when you come back to the app</th><td>154 ms</td><td style="--part:36%">55 ms</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -295,7 +376,7 @@
     <div class="wrap">
       <span class="label">Day and night</span>
       <h2>Same world, under the moon.</h2>
-      <p class="lede" style="max-width:44em">Unchart follows your phone's dark mode, or keeps the light you like from Settings: Day, Night or System. Every palette has its own night, and the market reads the same: a bright moon with an aurora when your token is up, a clouded one when it's down.</p>
+      <p class="lede" style="max-width:44em">Unchart follows your phone's dark mode, or keeps the light you like: Day, Night or System. Every palette has its own night, and the market reads the same: a bright moon with an aurora when your token is up, a clouded one when it's down.</p>
       <div class="nights">
         <figure><img src="/art/day.webp" alt="A coast at day: an orange sun over sea stacks" loading="lazy"><figcaption><b>Day</b>Your token rose today: a high, warm sun.</figcaption></figure>
         <figure><img src="/art/night.webp" alt="The same coast at night: a pale moon, an aurora and the same sea stacks" loading="lazy"><figcaption><b>Night</b>The same day, after dark: a bright moon and an aurora.</figcaption></figure>
@@ -310,9 +391,9 @@
       <div class="faq">
         <details><summary>Do I need a Seeker or a wallet?</summary><p>Any Android 13+ phone can look around the sample paintings. To paint yours, connect a Solana wallet through Mobile Wallet Adapter (Seed Vault, Phantom, Solflare) and sign one line of text; it moves no funds. On a Seeker, your .skr name signs the painting and Genesis holders get a gold rim around the sun.</p></details>
         <details><summary>Why do two phones look different?</summary><p>Each wallet's signature picks the palette and its tint, the land, the mountains, the sky, the brushwork and the seal. Two wallets following the same token share the weather, never the painting. Sign again with the same wallet on any phone and the same world comes back.</p></details>
-        <details><summary>How does the market change the art?</summary><p>Prices come from CoinGecko. Up 1% or more in 24 hours brings the sun; down 1% or more brings fog; in between, a clear day. It rains on foggy days and when the last hour moved 1.5% or more. The farthest mountains are the token's last 7 days. "Why am I seeing this?" says it in words, and "What if" previews another day.</p></details>
-        <details><summary>Does the wallpaper drain the battery?</summary><p>No. The watercolor is painted once on the GPU and reused; the wallpaper draws nothing while it's hidden or still. The color comes back only after the screen has been off for a while or when the weather changes, and it stays still in Battery Saver or when the phone runs hot.</p></details>
-        <details><summary>What goes on Solana?</summary><p>Only if you want it. "Register my world" asks your wallet to approve one devnet transaction: Unchart's program checks your signature and records your wallet, your world's seed and today's reading. "Save today" adds a dated reading. Unchart pays the fee. <a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet">See the program</a>.</p></details>
+        <details><summary>How does the market change the art?</summary><p>Prices come from CoinGecko. Up 1% or more in 24 hours brings the sun; down 1% or more brings fog; in between, a clear day. It rains on foggy days and when the last hour moved 1.5% or more. The farthest mountains are the token's last 7 days. "Why am I seeing this?" says it in words, and its slider shows the token on another day.</p></details>
+        <details><summary>Does the wallpaper drain the battery?</summary><p>It is built not to. The watercolor is painted once and reused, and the wallpaper draws nothing while it's hidden or still. We measured it on a phone with a third of a Seeker's graphics power: <a href="#light">see the numbers</a>.</p></details>
+        <details><summary>What goes on Solana?</summary><p>Only if you want it. "Register my world" asks your wallet to approve one devnet transaction: Unchart's program checks your signature and records your wallet, your world's seed and today's reading. "Keep today" adds a dated reading, and the Days tab brings your world back to it. Unchart pays the fee. <a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet">See the program</a>.</p></details>
       </div>
     </div>
   </section>
@@ -320,12 +401,12 @@
   <section id="hood">
     <div class="wrap">
       <span class="label">Under the hood</span>
-      <h2>Real data, real chain, light on battery.</h2>
+      <h2>Real data, real chain, open code.</h2>
       <div class="specs">
         <div class="spec"><span class="label">CoinGecko API</span><p>Prices, 1 h, 24 h and 7 d changes, the 7-day sparkline and icons from <code>/coins/markets</code>, and any token by name from <code>/search</code>, through a Cloudflare Worker that keeps the key out of the app and caches the answers.</p></div>
         <div class="spec"><span class="label">Seeker Connect</span><p>Mobile Wallet Adapter: one plain-text message, signed once; the wallet shows Unchart as verified through Digital Asset Links. Your <code>.skr</code> name signs the painting; Seeker Genesis holders get a gold sun. Sign out or switch wallets at any time.</p></div>
-        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXk…NWwZ</code></a> on devnet. "Register my world" registers your world to your wallet, proving with the native Ed25519 verifier that its seed came from your signature; every "Save today" after that keeps a dated moment. Unchart pays the fee. <span class="ok">8 of 8 devnet tests pass.</span></p></div>
-        <div class="spec"><span class="label">Watercolor engine</span><p>AGSL shaders on the GPU, driven by your signature: 16 palettes with your own tint, the land, the mountains, the sun, the clouds, firs or sea rocks, and the painter's hand (grain, dried edges, blooms, wetness). The painting is made once and kept; the color coming back is a cheap pass over it, and nothing moves in Battery Saver or when the phone runs hot.</p></div>
+        <div class="spec"><span class="label">Solana program</span><p><a href="https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet"><code>26TfAEXk…NWwZ</code></a> on devnet. "Register my world" registers your world to your wallet, proving with the native Ed25519 verifier that its seed came from your signature; every "Keep today" after that keeps a dated moment, which the app reads back from the chain in Days. Unchart pays the fee. <span class="ok">8 of 8 devnet tests pass.</span></p></div>
+        <div class="spec"><span class="label">Watercolor engine</span><p>AGSL shaders on the GPU, driven by your signature: 16 palettes with your own tint, the land, the mountains, the sun, the clouds, firs or sea rocks, and the painter's hand (grain, dried edges, blooms, wetness). The painting is made once and kept; the color coming back is a cheap pass over it.</p></div>
         <div class="spec"><span class="label">Open source</span><p><a href="https://github.com/danelerr/unchart">github.com/danelerr/unchart</a> · Kotlin, Jetpack Compose, AGSL, Rust, Cloudflare Workers.</p></div>
       </div>
     </div>
@@ -350,6 +431,6 @@
   </div>
 </footer>
 <script src="/particles.js?v=2026121305"></script>
-<script src="/landing.js?v=2026121306"></script>
+<script src="/landing.js?v=2026121401"></script>
 </body>
 </html>

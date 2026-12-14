@@ -46,7 +46,7 @@
   window.addEventListener("resize", placeSealNote);
 
   function moodOf(change) { return change >= 1 ? "Bloom" : change <= -1 ? "Mist" : "Clear"; }
-  function pct(x) { return (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%"; }
+  function pct(x) { return (Math.abs(x) < 0.05 ? "" : x > 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%"; }
 
   function load(mood) {
     var key = state.sample + "-" + mood;

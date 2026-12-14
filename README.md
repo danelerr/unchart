@@ -12,10 +12,10 @@ Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam)
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
 
 <p>
-  <img src="publishing/screenshots/01-welcome.jpg" width="200" alt="Welcome: your wallet paints your wallpaper">
-  <img src="publishing/screenshots/03-card.jpg" width="200" alt="Your world: what your signature painted, with your seal">
-  <img src="publishing/screenshots/04-main.jpg" width="200" alt="The token's day is the weather, with CoinGecko data">
-  <img src="publishing/screenshots/07-home.jpg" width="200" alt="Live wallpaper and widgets on the home screen">
+  <img src="site/public/shots/home.webp" width="190" alt="The live wallpaper and both widgets on the home screen: Sunny, JUP rose 1.7% in 24 hours">
+  <img src="site/public/shots/today.webp" width="190" alt="Today: the token's day is the weather, with CoinGecko data">
+  <img src="site/public/shots/why.webp" width="190" alt="Why am I seeing this: the reason in words and the token's week on the mountains">
+  <img src="site/public/shots/days.webp" width="190" alt="Days: three days kept on Solana, clear, sunny and foggy">
 </p>
 
 **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
@@ -233,18 +233,30 @@ and the way Google's own Pixel wallpapers work:
   wallpaper and its preview share (they run in the same process): going home from the app paints nothing, and coming
   back shows the world at once;
 - the watercolor's noise is a texture made once, not four hashes at every step of every pixel: a whole world takes 29 ms
-  of GPU on a POCO X3 NFC instead of 198;
+  of GPU on a POCO X3 NFC instead of 198 (970 in the first version, at full resolution);
 - every animation and the rain are drawn over that image, never by painting the watercolor again, and a piece of glass is
   made again only when what it refracts changes, not while a panel opens or a slider moves on it;
 - leaving the app stops its work and frees every painting but the one on the wallpaper.
 
-Measured on a Samsung S23 (optimized build, `dumpsys gfxinfo`, normal thermal state): following another token, 119
-frames, 1.7 % late; going to Days, 121 frames, 4 % late; opening You for the first time, when it paints the widgets'
-previews, 119 frames, 13 % late (3 % after that). On a POCO X3 NFC (Adreno 618, a 2020 mid-range phone), a tap on a token
-becomes its world in about 1 s, 0.85 of it the animation, drawn at the screen's own 120 Hz with one longer frame (20 to
-50 ms) as the words change. A panel is on screen 115 to 135 ms after the tap (130 to 175 just after installing, before
-Android compiles the app), with 2 to 3 % of its frames late. At rest, the app and the wallpaper draw no frames, and a test keeps it that way
-(`WorldStageTest.aScreenAtRestStaysAtRest`).
+The yardstick is a POCO X3 NFC from 2020 (Snapdragon 732G, Adreno 618, a 120 Hz screen), a phone well below a Seeker: in
+3DMark Wild Life it scores [1,113](https://benchmarks.ul.com/hardware/phone/Xiaomi+Poco+X3+NFC+review) and a Seeker
+[3,276](https://benchmarks.ul.com/hardware/phone/Solana+Mobile+Seeker+review) (UL's medians, read on December 14, 2026).
+Measured there with `dumpsys gfxinfo framestats` and `atrace`:
+
+| On the POCO X3 NFC | Before | Now |
+|---|---|---|
+| Painting a whole world, on the GPU | 970 ms | 29 ms |
+| Late frames while the token list opens | 30 % | 3 % |
+| Slowest frame coming back to the app | 154 ms | 37 to 55 ms |
+| Frames drawn at rest, app and wallpaper | 0 | 0 |
+
+Ten minutes on the home screen, screen on, with the wallpaper and both widgets in view, took 10 ms of processor time
+(`/proc/<pid>/stat`, Android 16 emulator).
+
+A tap on a token becomes its world in about 1 s, 0.85 of it the animation, drawn at the screen's own 120 Hz with one
+longer frame (20 to 50 ms) as the words change. A panel is on screen 115 to 135 ms after the tap (130 to 175 just after
+installing, before Android compiles the app). A test keeps the screen still at rest
+(`WorldStageTest.aScreenAtRestStaysAtRest`). What each change did is in [DECISIONES.md](DECISIONES.md) (in Spanish).
 
 ## Design
 
