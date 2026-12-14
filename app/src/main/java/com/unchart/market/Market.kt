@@ -289,7 +289,7 @@ object MarketWeather {
 
     fun time(coin: Coin): String = if (coin.updatedAt <= 0) "Time unknown" else
         java.time.Instant.ofEpochMilli(coin.updatedAt).atZone(java.time.ZoneId.systemDefault())
-            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d · HH:mm", java.util.Locale.ENGLISH))
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm", java.util.Locale.ENGLISH))
 
     fun change(coin: Coin): String {
         val magnitude = abs(coin.change24h)

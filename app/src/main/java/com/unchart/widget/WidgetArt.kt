@@ -123,7 +123,8 @@ class WidgetArt(
         canvas.logo(logo, coin, pad + mark / 2f, top + mark / 2f, mark, ink)
         val x = pad + mark + 10 * dp
         val room = width - x - pad
-        val time = coin?.let { MarketWeather.time(it).substringAfterLast("· ") }.orEmpty()
+        // With its date: offline, the widget stays as it was drawn, and "today" must say which day that was.
+        val time = coin?.let { MarketWeather.time(it) }.orEmpty()
         canvas.write(coin?.let(MarketWeather::today) ?: "Open Unchart", x, top + mark * 0.44f, display((if (short) 17 else 20) * dp, ink), room)
         val under = if (coin == null) "Follow a token and its day shows here" else if (short) "CoinGecko · $time" else MarketWeather.week(coin) + MarketWeather.price(coin.price)
         canvas.write(under, x, top + mark * 0.95f, body(12 * dp, quiet), room)
