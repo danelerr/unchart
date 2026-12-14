@@ -84,7 +84,7 @@ flowchart LR
 6. **Widgets, also on the lock screen.** *Window* shows your world with today's weather and the reason ("MON rose
    6.2% in 24 hours"); *Seal* shows the token's day in a small circle. Both carry CoinGecko's attribution and the reading's time, and can be placed on lock
    screens that support widgets.
-6. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
+7. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
    proves on chain that the world's seed came from your signature, and keeps today's reading as its first day;
    then "on Solana" shows next to your seal. Every **Keep today** after that adds a dated day. Unchart pays the
    fees. Sign again on another phone and Unchart finds the registration on chain.
