@@ -77,11 +77,6 @@ class Develop {
      */
     fun update(image: Shader, width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float, night: Boolean) {
         shader.setInputShader("image", image)
-        uniforms(width, height, sun, progress, warmth, night)
-    }
-
-    /** Same, for a RenderEffect, where the layer being drawn is the image. */
-    fun uniforms(width: Float, height: Float, sun: Pair<Float, Float>, progress: Float, warmth: Float, night: Boolean) {
         shader.setColorUniform("uPaper", if (night) android.graphics.Color.rgb(0x3A, 0x3B, 0x4C) else android.graphics.Color.rgb(0xF2, 0xEC, 0xE1))
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uSun", sun.first, sun.second)
@@ -158,12 +153,13 @@ half4 main(float2 fragCoord) {
 }
 """
 
-/** Feeds [REVEAL_SHADER], for a RenderEffect over the stored painting. */
+/** Feeds [REVEAL_SHADER]. */
 class Reveal {
     val shader = RuntimeShader(REVEAL_SHADER)
 
-    /** @param progress 0 = nothing on the paper yet, 1 = the painting. */
-    fun uniforms(width: Float, height: Float, progress: Float, night: Boolean) {
+    /** @param progress 0 = nothing on the paper yet, 1 = [image], the painting. */
+    fun update(image: Shader, width: Float, height: Float, progress: Float, night: Boolean) {
+        shader.setInputShader("image", image)
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uReveal", progress)
         shader.setFloatUniform("uNight", if (night) 1f else 0f)
@@ -218,15 +214,16 @@ half4 main(float2 fc) {
 }
 """
 
-/** Feeds [SWEEP_SHADER], for a RenderEffect over the painting that leaves. */
+/** Feeds [SWEEP_SHADER]. */
 class Sweep {
     val shader = RuntimeShader(SWEEP_SHADER)
 
     /**
      * @param sun where the front starts, in pixels: the new world's sun.
-     * @param progress 0 = the old painting whole, 1 = gone.
+     * @param progress 0 = [image], the old painting, whole; 1 = gone.
      */
-    fun uniforms(width: Float, height: Float, sun: Pair<Float, Float>, progress: Float) {
+    fun update(image: Shader, width: Float, height: Float, sun: Pair<Float, Float>, progress: Float) {
+        shader.setInputShader("image", image)
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("uSun", sun.first, sun.second)
         shader.setFloatUniform("uReach", hypot(max(sun.first, width - sun.first), max(sun.second, height - sun.second)))

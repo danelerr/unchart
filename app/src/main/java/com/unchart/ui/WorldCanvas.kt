@@ -1,8 +1,9 @@
 package com.unchart.ui
 
 import android.animation.ValueAnimator
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Shader
 import android.os.PowerManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -39,16 +39,30 @@ private class Brushes {
     val sweep = Sweep()
 }
 
-/** PAINT_SCALE of the space given. */
-private fun scaled(space: Constraints) = Constraints.fixed(
-    (space.maxWidth * PAINT_SCALE).roundToInt().coerceAtLeast(1),
-    (space.maxHeight * PAINT_SCALE).roundToInt().coerceAtLeast(1),
-)
+/**
+ * Draws what follows at PAINT_SCALE of its space and shows it at full size, as one image: the watercolor is soft, so it
+ * looks the same for a quarter of the pixels.
+ */
+private fun Modifier.drawnSmall(opacity: () -> Float): Modifier = fillMaxSize().layout { measurable, space ->
+    val small = Constraints.fixed(
+        (space.maxWidth * PAINT_SCALE).roundToInt().coerceAtLeast(1),
+        (space.maxHeight * PAINT_SCALE).roundToInt().coerceAtLeast(1),
+    )
+    val content = measurable.measure(small)
+    layout(space.maxWidth, space.maxHeight) {
+        content.placeWithLayer(0, 0) {
+            transformOrigin = TransformOrigin(0f, 0f)
+            scaleX = space.maxWidth / small.maxWidth.toFloat()
+            scaleY = space.maxHeight / small.maxHeight.toFloat()
+            alpha = opacity()
+            compositingStrategy = CompositingStrategy.Offscreen
+        }
+    }
+}
 
 /**
- * Draws the [stage]'s paintings full screen, over blank paper. Each one is a finished image (see PaintedWorlds), and
- * every animation is a RenderEffect (or the opacity) over it, so nothing here ever paints the watercolor:
- * https://developer.android.com/reference/android/graphics/RenderEffect#createRuntimeShaderEffect(android.graphics.RuntimeShader,%20java.lang.String)
+ * Draws the [stage]'s paintings full screen, over blank paper. Each one is a finished image (see PaintedWorlds): at rest
+ * it is simply drawn, and while it moves a shader reads it. Nothing here ever paints the watercolor.
  * Progress is read while drawing, so an animation never recomposes the screen:
  * https://developer.android.com/develop/ui/compose/performance/bestpractices#defer-reads
  */
@@ -56,60 +70,45 @@ private fun scaled(space: Constraints) = Constraints.fixed(
 fun WorldCanvas(stage: WorldStage, modifier: Modifier = Modifier) {
     val brushes = remember { Brushes() }
     Box(modifier.drawBehind { drawRect(paperAt(stage.said.picture.night)) }) {
-        for (painting in stage.paintings) key(painting) { PaintingLayer(painting, brushes) }
+        for (painting in stage.paintings) key(painting) {
+            val image = painting.image
+            if (image != null) when (painting.effect) {
+                Effect.None, Effect.Fade -> StillPainting(painting, image)
+                else -> MovingPainting(painting, image, brushes)
+            }
+        }
     }
 }
 
-/**
- * The whole painting (the watercolor and its effect) is drawn at PAINT_SCALE of the screen and shown at
- * full size: the watercolor is soft, so it looks the same for a fraction of the GPU work (measured on a POCO X3 NFC,
- * Adreno 618: painting at full resolution took ~970 ms of GPU, at half ~260 ms).
- */
 @Composable
-private fun PaintingLayer(painting: Painting, brushes: Brushes) {
+private fun StillPainting(painting: Painting, image: Bitmap) {
+    val picture = remember(image) { image.asImageBitmap() }
+    Box(Modifier.fillMaxSize().drawBehind {
+        drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = if (painting.effect == Effect.Fade) 1f - painting.progress else 1f)
+    })
+}
+
+@Composable
+private fun MovingPainting(painting: Painting, image: Bitmap, brushes: Brushes) {
     val picture = painting.scene.picture
-    Box(
-        Modifier.layout { measurable, constraints ->
-            val w = constraints.maxWidth
-            val h = constraints.maxHeight
-            val small = scaled(constraints)
-            val sw = small.maxWidth
-            val sh = small.maxHeight
-            val world = measurable.measure(small)
-            layout(w, h) {
-                world.placeWithLayer(0, 0) {
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = w / sw.toFloat()
-                    scaleY = h / sh.toFloat()
-                    val progress = if (painting.effect == Effect.None) 1f else painting.progress
-                    alpha = when (painting.effect) {
-                        Effect.Fade -> 1f - progress
-                        // The first thing seen: the drained painting comes up from the paper as its color starts back.
-                        Effect.Develop -> (progress * 14f).coerceAtMost(1f)
-                        else -> 1f
-                    }
-                    val shader: RuntimeShader? = when (painting.effect) {
-                        Effect.None, Effect.Fade -> null
-                        Effect.Develop -> brushes.develop.also {
-                            it.uniforms(size.width, size.height, Develop.sunPixels(picture.dna, picture.weather, size.width, size.height), progress, painting.scene.warmth, picture.night)
-                        }.shader
-                        Effect.Reveal -> brushes.reveal.also { it.uniforms(size.width, size.height, progress, picture.night) }.shader
-                        Effect.Sweep -> brushes.sweep.also {
-                            val next = painting.next ?: picture
-                            it.uniforms(size.width, size.height, Develop.sunPixels(next.dna, next.weather, size.width, size.height), progress)
-                        }.shader
-                    }
-                    renderEffect = shader?.let { RenderEffect.createRuntimeShaderEffect(it, "image").asComposeRenderEffect() }
-                    // Offscreen, so the layer is rasterized at its own (reduced) size and scaled up as one image.
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxSize().drawBehind {
-            painting.image?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
+    val pixels = remember(image) { BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+    val brush = remember(painting.effect) {
+        ShaderBrush(when (painting.effect) {
+            Effect.Reveal -> brushes.reveal.shader
+            Effect.Sweep -> brushes.sweep.shader
+            else -> brushes.develop.shader
         })
     }
+    // The first thing seen: the drained painting comes up from the paper as its color starts back.
+    Box(Modifier.drawnSmall { if (painting.effect == Effect.Develop) (painting.progress * 14f).coerceAtMost(1f) else 1f }.drawBehind {
+        val (w, h) = size
+        when (painting.effect) {
+            Effect.Reveal -> brushes.reveal.update(pixels, w, h, painting.progress, picture.night)
+            Effect.Sweep -> (painting.next ?: picture).let { brushes.sweep.update(pixels, w, h, Develop.sunPixels(it.dna, it.weather, w, h), painting.progress) }
+            else -> brushes.develop.update(pixels, w, h, Develop.sunPixels(picture.dna, picture.weather, w, h), painting.progress, painting.scene.warmth, picture.night)
+        }
+        drawRect(brush)
+    })
 }
 
 /**
@@ -136,23 +135,9 @@ internal fun Rain(stage: WorldStage) {
                 } while (time.floatValue < 2.5f)
             }
         }
-        Box(
-            Modifier.fillMaxSize().layout { measurable, constraints ->
-                val small = scaled(constraints)
-                val drops = measurable.measure(small)
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    drops.placeWithLayer(0, 0) {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = constraints.maxWidth / small.maxWidth.toFloat()
-                        scaleY = constraints.maxHeight / small.maxHeight.toFloat()
-                        alpha = shown().coerceIn(0f, 1f)
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                }
-            }.drawBehind {
-                rain.update(picture.dna, picture.weather, size.width, size.height, time.floatValue, picture.night)
-                drawRect(brush)
-            },
-        )
+        Box(Modifier.drawnSmall { shown().coerceIn(0f, 1f) }.drawBehind {
+            rain.update(picture.dna, picture.weather, size.width, size.height, time.floatValue, picture.night)
+            drawRect(brush)
+        })
     }
 }
