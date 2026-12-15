@@ -5,5 +5,10 @@
 	"compatibility_date": "2026-12-01",
 	"assets": {
 		"directory": "./public"
-	}
+	},
+	// Served at unchart.camba.tech, the domain the app names as its identity to wallets.
+	// The workers.dev address stays on, so links already shared keep working.
+	// https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+	"routes": [{ "pattern": "unchart.camba.tech", "custom_domain": true }],
+	"workers_dev": true
 }
