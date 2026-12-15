@@ -26,7 +26,7 @@
 <main>
 <a class="back" href="/">UNCHART</a>
 <h1>Privacy</h1>
-<p class="date">Last updated December 13, 2026</p>
+<p class="date">Last updated December 14, 2026</p>
 
 <p>Unchart paints a wallpaper from your wallet's signature and a token's market. It has no accounts, no analytics,
 no ads and no tracking, and it never asks for your location.</p>
@@ -35,22 +35,31 @@ no ads and no tracking, and it never asks for your location.</p>
 <ul>
   <li>Your wallet's public address and the signature it made over Unchart's message (the seed of your world). The
   signature moves no funds and approves nothing.</li>
-  <li>The token you follow and its latest market reading.</li>
+  <li>Your list of tokens, the one you follow, their latest market readings and their icons, so the app opens at once
+  and works without a connection.</li>
+  <li>The days you kept on Solana, as last read from the chain.</li>
+  <li>Your home screen stickers (which token, shape and color) and whether you want day, night or your phone's mode.</li>
   <li>Your wallet's .skr name and Seeker Genesis Token number, if it has them.</li>
   <li>The wallet authorization kept by Seeker Connect, so the wallet doesn't ask again every time.</li>
 </ul>
+<p>None of this goes into Android's cloud backups.</p>
 
 <h2>What leaves your phone</h2>
 <ul>
-  <li><b>Market data.</b> The id of the token you follow, and what you type in search, go to Unchart's server (a
+  <li><b>Market data.</b> The ids of your tokens (the ones in the app and on your home screen), and what you type in search, go to Unchart's server (a
   Cloudflare Worker), which asks CoinGecko. If it can't be reached, the app asks CoinGecko's public API directly.
   Coin icons load from CoinGecko's image servers.</li>
   <li><b>Seeker identity.</b> Your public wallet address goes to Unchart's server to look up its .skr name and Seeker
   Genesis Token on Solana.</li>
+  <li><b>Your days.</b> To show the days you kept and whether your world is registered, the app reads your world's
+  accounts from Solana's public devnet server (<code>api.devnet.solana.com</code>), which works under its own terms.
+  Those account addresses come from your wallet address, so that server can tell which wallet is asking.</li>
   <li><b>Putting your world on Solana.</b> Only when you choose it and approve it in your wallet: the transaction
   goes to Unchart's server, which adds the sponsor's signature to pay the fee, and then to Solana devnet. It writes
   your wallet address, your world's seed, the token, its price and its change on chain. Blockchain records are public
   and can't be deleted.</li>
+  <li><b>Images you share.</b> They are made on your phone and go only to the app you pick. Images you save go to your
+  gallery, in the Unchart album.</li>
 </ul>
 <p>Unchart's server stores nothing about you. Its Cloudflare request logs, used only to fix errors, are kept for a
 few days as Cloudflare's observability retains them. Search answers are cached for a few minutes by query. The server
@@ -59,10 +68,10 @@ runs on Cloudflare, which handles requests under its own
 <a href="https://www.coingecko.com/en/api">CoinGecko API</a>.</p>
 
 <h2>Deleting your data</h2>
-<p>In the app, open your world (the seal at the top) and tap <b>Sign out</b>: your address, signature, world and
-Seeker identity are erased from the phone and the wallet authorization is forgotten. Only the token you follow and
-whether you've seen the introduction are kept. Uninstalling the app erases everything. Records already written to
-Solana stay on chain.</p>
+<p>In the app, open <b>You</b> and tap <b>Sign out</b>: your address, signature, world, kept days and Seeker identity
+are erased from the phone and the wallet authorization is forgotten. What isn't about your wallet stays: your list of
+tokens and their readings, your stickers, day or night, and whether you've seen the introduction. Uninstalling the app
+erases everything. Records already written to Solana stay on chain.</p>
 
 <h2>Children</h2>
 <p>Unchart is not directed to children and doesn't knowingly collect data from them.</p>
