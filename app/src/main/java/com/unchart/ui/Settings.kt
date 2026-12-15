@@ -112,8 +112,8 @@ internal fun SettingsSheet(
         Fact("Created by", "Daniel Cueto", fg)
         Fact("Market data", "CoinGecko API ›", fg, Modifier.clickable(role = Role.Button, onClickLabel = "Open CoinGecko") { uri.openUri("https://www.coingecko.com/en/api") })
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassChip("Privacy", panel, { uri.openUri("https://unchart.parmelia.workers.dev/privacy") }, Modifier.weight(1f), dark = dark)
-            GlassChip("Terms", panel, { uri.openUri("https://unchart.parmelia.workers.dev/terms") }, Modifier.weight(1f), dark = dark)
+            GlassChip("Privacy", panel, { uri.openUri("https://unchart.camba.tech/privacy") }, Modifier.weight(1f), dark = dark)
+            GlassChip("Terms", panel, { uri.openUri("https://unchart.camba.tech/terms") }, Modifier.weight(1f), dark = dark)
             GlassChip("Licenses", panel, { listing = !listing }, Modifier.weight(1f), dark = dark)
         }
         if (listing) {

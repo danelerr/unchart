@@ -63,8 +63,8 @@ internal fun Credit(color: Color, coin: Coin? = null) {
 internal fun Legal(color: Color) {
     val uri = LocalUriHandler.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        FootLink("Privacy", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.parmelia.workers.dev/privacy") }
-        FootLink("Terms", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.parmelia.workers.dev/terms") }
+        FootLink("Privacy", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.camba.tech/privacy") }
+        FootLink("Terms", color.copy(alpha = 0.8f)) { uri.openUri("https://unchart.camba.tech/terms") }
     }
 }
 

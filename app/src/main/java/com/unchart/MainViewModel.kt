@@ -120,8 +120,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // that this app really is Unchart (site/public/.well-known/assetlinks.json).
     private val seekerConnect = SeekerConnect(
         SeekerConnectConfig(
-            identity = DappIdentity("Unchart", "https://unchart.parmelia.workers.dev", "icon-192.png"),
-            chain = "solana:devnet",
+            // The site that proves this app is Unchart (Digital Asset Links at /.well-known/assetlinks.json). Phantom
+            // blocks apps that name a shared workers.dev subdomain, so Unchart names its own domain.
+            identity = DappIdentity("Unchart", "https://unchart.camba.tech", "icon-192.png"),
+            // Mainnet, the network every wallet works on by default: Phantom refuses devnet unless its Testnet Mode is on,
+            // and a Seeker's wallet lives on mainnet. The wallet only ever signs messages (the world's, and each day's
+            // consent), which belong to no network; our Worker sends the devnet transaction and the sponsor pays for it.
+            // Chain ids: https://github.com/solana-labs/wallet-standard/blob/master/packages/core/chains/src/index.ts
+            chain = "solana:mainnet",
         ),
         MwaSeekerLink(application),
         SharedPreferencesAuthorizationCache(application),
@@ -511,7 +517,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(message = "No Solana wallet on this phone. Install Phantom or Solflare (a Seeker has Seed Vault built in), then tap Paint mine again.")
     }
 
-    /** Freezes the moment on Solana: the wallet signs, Unchart's sponsor pays, the program keeps it. */
+    /** Freezes the moment on Solana: the wallet signs a message, Unchart's sponsor sends and pays, the program keeps it. */
     fun freeze(host: ComponentActivity) = viewModelScope.launch {
         val state = _uiState.value
         val address = state.address ?: return@launch
@@ -529,8 +535,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(freezing = true, askingFreeze = false, message = null) }
         var signed = false
         try {
-            val frozen = FreezeClient.freeze(address, signature, coin, MarketWeather.mood(coin)) { tx ->
-                seekerConnect.signTransactions(host, listOf(tx)).single().also { signed = true }
+            val frozen = FreezeClient.freeze(address, signature, coin, MarketWeather.mood(coin)) { text ->
+                seekerConnect.signMessages(host, listOf(address), listOf(text)).single().also { signed = true }
             }
             store.registered = true
             // Shown at once; the next time Days opens it is read from the chain, with Solana's time.
