@@ -1,5 +1,7 @@
 # Unchart
 
+[![CI](https://github.com/danelerr/unchart/actions/workflows/ci.yml/badge.svg)](https://github.com/danelerr/unchart/actions/workflows/ci.yml)
+
 **The market, without the chart.**
 
 Unchart personalizes your Seeker with art painted by your wallet and moved by CoinGecko: a live wallpaper and
@@ -20,22 +22,22 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
   <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, foggy and sunny">
 </p>
 
-**[Watch the demo (2:37)](https://www.youtube.com/watch?v=B94nJP-IR0Q)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
+**[Watch the demo (2:37)](https://www.youtube.com/watch?v=B94nJP-IR0Q)** · **[Download the APK (4 MB)](https://github.com/danelerr/unchart/releases/download/v1.4/unchart-1.4.apk)** · Site:
 [unchart.camba.tech](https://unchart.camba.tech) · Solana devnet
 
 ## For judges
 
 | | Where to see it |
 |---|---|
-| In 60 seconds | Install the [APK](https://github.com/danelerr/unchart/releases/latest), tap **Look around first**, change the token, tap **?** |
+| In 60 seconds | Install the [APK](https://github.com/danelerr/unchart/releases/download/v1.4/unchart-1.4.apk), tap **Look around first**, change the token, tap **?** |
 | CoinGecko API | `/coins/markets` (price, 1 h, 24 h and 7 d change, sparkline, icons) and `/search`, through a Worker that keeps the key off the phone. [What each number draws](#how-coingecko-api-is-used); every screen and widget credits the CoinGecko API |
 | Solana | Unchart's own program on devnet, [`26TfAE…NWwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet): Ed25519 checks of the owner's signatures, fees paid by Unchart's sponsor. [Tests on devnet](#tests-on-devnet), with explorer links |
 | Seeker | The wallet's `.skr` name signs the painting, Genesis Token holders get a gold sun, and the [dApp Store listing](#solana-dapp-store) is ready |
-| Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet) |
+| Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet). [CI](https://github.com/danelerr/unchart/actions/workflows/ci.yml) builds and tests the app, the Worker and the program on every push |
 
 ## Try it
 
-1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
+1. Install the [APK](https://github.com/danelerr/unchart/releases/download/v1.4/unchart-1.4.apk) on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign. Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
