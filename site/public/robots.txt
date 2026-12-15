@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://unchart.camba.tech/sitemap.xml
