@@ -8,6 +8,9 @@ the world drains to grey and fog rolls in; its last seven days, from CoinGecko, 
 mountains. Your wallet's signature paints the world and stamps it with your seal; you pick the token, any token
 CoinGecko lists.
 
+For Seeker owners who hold a token and keep opening its chart: Unchart puts it on the wallpaper, so you see how it
+is doing every time you unlock the phone.
+
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026. Everything here was
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
 
@@ -20,6 +23,17 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 
 **[Watch the demo (2:37)](https://www.youtube.com/watch?v=BxG-ZfsDyXA)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
 [unchart.camba.tech](https://unchart.camba.tech) · Solana devnet
+
+## For judges
+
+| | Where to see it |
+|---|---|
+| In 60 seconds | Install the [APK](https://github.com/danelerr/unchart/releases/latest), tap **Look around first**, change the token, tap **?** |
+| CoinGecko API | `/coins/markets` (price, 1 h, 24 h and 7 d change, sparkline, icons) and `/search`, through a Worker that keeps the key off the phone. [What each number draws](#how-coingecko-api-is-used); every screen and widget credits the CoinGecko API |
+| Solana | Unchart's own program on devnet, [`26TfAE…NWwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet): Ed25519 checks of the owner's signatures, fees paid by Unchart's sponsor. [Tests on devnet](#tests-on-devnet), with explorer links |
+| Seeker | The wallet's `.skr` name signs the painting, Genesis Token holders get a gold sun, and the [dApp Store listing](#solana-dapp-store) is ready |
+| Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet) |
+| Demo | [2:37 video](https://www.youtube.com/watch?v=BxG-ZfsDyXA). It was recorded with version 1.3, where keeping a day showed the wallet a transaction; since 1.4 the wallet signs a short text instead |
 
 ## Try it
 
@@ -193,7 +207,7 @@ Two signatures in Unchart's life, both shown by the wallet before you approve:
 | When | What the wallet shows | Standard |
 |---|---|---|
 | Painting your world | The fixed message below, as plain text | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
-| Registering the world or saving today (the program's `freeze`) | A devnet transaction with two instructions: the Ed25519 check and Unchart's `freeze`. No transfer, and the fee payer is Unchart's sponsor | [MWA `sign_transactions`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
+| Registering the world or keeping today (the program's `freeze`) | One line of text with the day, the token, its change and the weather, then a code that ties it to the exact reading, such as `Day 3: solana +2.10% in 24 h, Sunny.` Unchart's sponsor sends the transaction and pays for it | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
 
 ```text
 Unchart
