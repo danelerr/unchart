@@ -25,6 +25,8 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 
 1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
+   Unchart asks the wallet for **Solana devnet**. If your wallet only works on mainnet, turn on Testnet Mode in
+   Phantom's developer settings or switch Solflare to Devnet. No step moves funds, on any network.
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
