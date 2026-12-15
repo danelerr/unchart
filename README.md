@@ -19,14 +19,14 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 </p>
 
 **[Watch the demo (2:37)](https://www.youtube.com/watch?v=BxG-ZfsDyXA)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
-[unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev) · Solana devnet
+[unchart.camba.tech](https://unchart.camba.tech) · Solana devnet
 
 ## Try it
 
 1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
-   Unchart asks the wallet for **Solana devnet**. If your wallet only works on mainnet, turn on Testnet Mode in
-   Phantom's developer settings or switch Solflare to Devnet. No step moves funds, on any network.
+   Your wallet stays on its usual network: Unchart only asks it to sign short texts, never a transaction. What
+   Unchart keeps on Solana lives on devnet, and Unchart pays for it. No step moves funds, on any network.
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
@@ -103,13 +103,22 @@ Every pixel is computed on the phone from your signature and the market. There a
 [`26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet)
 on devnet, native Rust (`solana-program` 2.2), source in [`program/`](program/src/lib.rs).
 
-A freeze transaction has two instructions:
+A freeze transaction has three instructions:
 
-1. A call to Solana's native **Ed25519 program**, which verifies the owner's signature over the Unchart message.
-2. The program's `freeze`, which reads that instruction through the instructions sysvar, requires the verified key
-   to be the owner and the message to be Unchart's, and derives the seed as SHA-256 of the signature. The first
-   freeze creates the owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a
-   **Moment** (PDA `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
+1. A call to Solana's native **Ed25519 program**, which verifies the owner's signature over the Unchart message
+   (the one that painted the world).
+2. A second Ed25519 check: the owner's signature over the day's consent, a line of text such as
+   `Day 3: solana +2.10% in 24 h, Sunny.` followed by a code, the first 8 bytes of SHA-256 of the stored reading.
+3. The program's `freeze` (version 3, instruction `2`), which reads both checks through the instructions sysvar,
+   requires the verified key to be the owner, the first message to be Unchart's and the second to name this exact
+   reading and day number, and derives the seed as SHA-256 of the first signature. The first freeze creates the
+   owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a **Moment** (PDA
+   `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
+
+The wallet signs only text (Mobile Wallet Adapter `signMessages`), never a transaction. Wallets simulate each
+transaction they sign on the network they are connected to, so a devnet transaction signed from a wallet on mainnet
+looks broken and Phantom blocks it; a signed message has nothing to simulate, and it belongs to no network. The day
+number makes each consent good for one moment, once.
 
 The long tail is in the data too: `freeze` version 2 (instruction `1`, what the app sends since December 13) stores
 the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps every digit, and CoinGecko ids up to
@@ -119,9 +128,9 @@ installs, and its moments are untouched.
 Anyone can check on chain which wallet a world belongs to.
 
 The payer is a separate signer. Unchart's sponsor pays fees and rent, so nobody needs SOL to freeze a moment. The
-app builds the transaction with the sponsor as fee payer, the wallet signs it (Mobile Wallet Adapter
-`signTransactions`), and our Worker adds the sponsor's signature only if the transaction holds exactly one
-Ed25519 check and one `freeze` where the sponsor is the payer.
+app builds the transaction with the sponsor as fee payer and only signer, and our Worker adds the sponsor's
+signature only if the transaction holds exactly two Ed25519 checks and one `freeze` where the sponsor is the payer.
+Versions 1 and 2, where the owner also signed the transaction, still work for older installs.
 
 ### Tests on devnet
 
@@ -145,6 +154,19 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
 | Worker asked to sign an extra transfer out of the sponsor | refused |
 | Freeze from the app (Seeker Connect + Fake Wallet, emulator) | ok · [tx](https://explorer.solana.com/tx/4JWjXjQPeD4cLSV2fNy2jWZ8Cb8oQ7z25hGGTK4UTK6o4EfDJ3YhrpqTHyw4UcoSGZzKe85HHBSaJJLGdwVSioMJ?cluster=devnet) |
 
+Version 3, where the wallet signs text only ([`scripts/test-v3.ts`](scripts/test-v3.ts), December 15, a throwaway
+owner through the live Worker):
+
+| Case | Result |
+|---|---|
+| Day 1 kept with two signed messages, the sponsor as the only signer | ok · [tx](https://explorer.solana.com/tx/BGtiW61TZGaKxRGpxVRHxMuKE3jMBREa3eVNid9PTQzq2FycFiM591PX7Uh8ZtQJya63yNaSR7So4eGtXAknjHd?cluster=devnet) |
+| Day 1's consent replayed for day 2 | rejected |
+| Consent for another price than the one stored | rejected |
+| Another wallet's signature on the right text | rejected |
+| Day 2 kept, stored as a version 2 moment with its exact price | ok |
+| Register from the app (Seeker Connect + Fake Wallet on mainnet, emulator) | ok · [tx](https://explorer.solana.com/tx/4PP5nJB267aHDp6CRvfXfJPPvD6rtEX14N86S87JEgfH7XWUS2gxh9zCNxeuYogKJZWSmTfqPfGmTyKg8DHyBsBt?cluster=devnet) |
+| Versions 1 and 2 after the upgrade (`test-program.ts`) | all 11 cases as before |
+
 ### Seeker
 
 - **Your .skr name signs the painting.** The Worker reads the wallet's primary `.skr` name and its Seeker Genesis
@@ -153,7 +175,7 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
   a canvas.
 - **Seeker Genesis holders get a gold sun.** A thin gold-leaf rim around the sun, drawn by the shader, and the
   Genesis number next to the seed.
-- **Verified in the wallet.** The app's identity points at [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev),
+- **Verified in the wallet.** The app's identity points at [unchart.camba.tech](https://unchart.camba.tech),
   which serves its Digital Asset Links file, so wallets show Unchart as verified.
 
 ### Wallet
@@ -335,11 +357,11 @@ upgradeable loader by script.
 
 Ready to submit through the [Publisher Portal](https://docs.solanamobile.com/dapp-store/submit-new-app):
 
-- a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.3;
+- a release APK signed with Unchart's own key (the store rejects debug builds), `arm64-v8a` included, version 1.4;
 - [`publishing/`](publishing/): the 512 px icon, the 1200×600 banner, eight 1080×1920 screenshots and the listing
   text ([`publishing/listing.md`](publishing/listing.md));
-- [privacy policy](https://unchart.parmelia.workers.dev/privacy) and
-  [terms](https://unchart.parmelia.workers.dev/terms), linked inside the app as the developer agreement asks.
+- [privacy policy](https://unchart.camba.tech/privacy) and
+  [terms](https://unchart.camba.tech/terms), linked inside the app as the developer agreement asks.
 
 ## Repository
 
