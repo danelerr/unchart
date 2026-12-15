@@ -6,6 +6,10 @@
  * The sponsor only signs a legacy transaction whose instructions are exactly: one Ed25519 signature check, one
  * Unchart `freeze` with the sponsor as payer, and optionally Compute Budget. Nothing else can touch the sponsor.
  *
+ * Version 3 of `freeze` takes two Ed25519 checks (the painting signature and the owner's signed "keep today"
+ * message) and no owner signature on the transaction: the wallet signs a message, never a transaction, so it has
+ * nothing to simulate on mainnet. Then the sponsor is the only signer.
+ *
  * Transaction format: https://solana.com/docs/core/transactions
  * Ed25519 in Workers WebCrypto: https://developers.cloudflare.com/workers/runtime-apis/web-crypto/
  */
@@ -68,22 +72,33 @@ function parse(tx: Uint8Array): Parsed {
 	return { signatureCount, messageStart, keys, instructions };
 }
 
-/** Throws unless the transaction only does what the sponsor agreed to pay for. */
-function check(parsed: Parsed, sponsor: Uint8Array) {
-	if (parsed.signatureCount !== 2) throw new Error("expected the sponsor and the owner as signers");
+/** Throws unless the transaction only does what the sponsor agreed to pay for. Returns the freeze's version byte. */
+function check(parsed: Parsed, sponsor: Uint8Array): number {
 	if (!equal(parsed.keys[0]!, sponsor)) throw new Error("the sponsor must be the fee payer");
 	let proofs = 0;
 	let freezes = 0;
+	let version = -1;
 	for (const ix of parsed.instructions) {
 		const program = parsed.keys[ix.program];
 		if (!program) throw new Error("bad program index");
 		if (equal(program, ED25519_PROGRAM) && ix.accounts.length === 0) proofs++;
 		else if (equal(program, COMPUTE_BUDGET) && ix.accounts.length === 0) continue;
-		// Unchart's freeze, version 1 (price in micro-dollars) or 2 (price as f64, ids up to 64 bytes).
-		else if (equal(program, UNCHART_PROGRAM) && (ix.data[0] === 0 || ix.data[0] === 1) && ix.accounts.length === 6 && ix.accounts[1] === 0 && !ix.accounts.slice(2).includes(0) && ix.accounts[0] !== 0) freezes++;
-		else throw new Error("instruction not allowed");
+		// Unchart's freeze: version 1 (price in micro-dollars), 2 (price as f64, ids up to 64 bytes) or 3 (version 2's
+		// moment, the owner's consent as a signed message).
+		else if (equal(program, UNCHART_PROGRAM) && (ix.data[0] === 0 || ix.data[0] === 1 || ix.data[0] === 2) && ix.accounts.length === 6 && ix.accounts[1] === 0 && !ix.accounts.slice(2).includes(0) && ix.accounts[0] !== 0) {
+			freezes++;
+			version = ix.data[0]!;
+		} else throw new Error("instruction not allowed");
 	}
-	if (proofs !== 1 || freezes !== 1) throw new Error("expected one signature proof and one freeze");
+	if (freezes !== 1) throw new Error("expected one freeze");
+	if (version === 2) {
+		if (parsed.signatureCount !== 1) throw new Error("expected the sponsor as the only signer");
+		if (proofs !== 2) throw new Error("expected two signature proofs and one freeze");
+	} else {
+		if (parsed.signatureCount !== 2) throw new Error("expected the sponsor and the owner as signers");
+		if (proofs !== 1) throw new Error("expected one signature proof and one freeze");
+	}
+	return version;
 }
 
 async function rpc(env: FreezeEnv, method: string, params: unknown[]) {
@@ -112,9 +127,11 @@ export async function submitFreeze(request: Request, env: FreezeEnv): Promise<Re
 		const secret = fromB64(env.SPONSOR_SECRET);
 		const sponsor = secret.subarray(32, 64);
 		const parsed = parse(tx);
-		check(parsed, sponsor);
-		const ownerSignature = tx.subarray(1 + 64, 1 + 128);
-		if (ownerSignature.every((b) => b === 0)) return json({ error: "the owner has not signed" }, 400);
+		const version = check(parsed, sponsor);
+		if (version !== 2) {
+			const ownerSignature = tx.subarray(1 + 64, 1 + 128);
+			if (ownerSignature.every((b) => b === 0)) return json({ error: "the owner has not signed" }, 400);
+		}
 
 		const key = await crypto.subtle.importKey(
 			"jwk",
