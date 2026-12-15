@@ -21,7 +21,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
   <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, foggy and sunny">
 </p>
 
-**[Watch the demo (2:37)](https://www.youtube.com/watch?v=BxG-ZfsDyXA)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
+**[Watch the demo (2:37)](https://www.youtube.com/watch?v=B94nJP-IR0Q)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
 [unchart.camba.tech](https://unchart.camba.tech) · Solana devnet
 
 ## For judges
@@ -33,7 +33,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 | Solana | Unchart's own program on devnet, [`26TfAE…NWwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet): Ed25519 checks of the owner's signatures, fees paid by Unchart's sponsor. [Tests on devnet](#tests-on-devnet), with explorer links |
 | Seeker | The wallet's `.skr` name signs the painting, Genesis Token holders get a gold sun, and the [dApp Store listing](#solana-dapp-store) is ready |
 | Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet) |
-| Demo | [2:37 video](https://www.youtube.com/watch?v=BxG-ZfsDyXA). It was recorded with version 1.3, where keeping a day showed the wallet a transaction; since 1.4 the wallet signs a short text instead |
+| Demo | [2:37 video](https://www.youtube.com/watch?v=B94nJP-IR0Q). It was recorded with version 1.3, where keeping a day showed the wallet a transaction; since 1.4 the wallet signs a short text instead |
 
 ## Try it
 
