@@ -15,7 +15,6 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
   <img src="site/public/shots/home.webp" width="155" alt="The live wallpaper with two token stickers, SOL and SKR, and the Why widget: SOL fell 2.7% today, its week in squares">
   <img src="site/public/shots/today.webp" width="155" alt="Today: the token's day is the weather, with CoinGecko data">
   <img src="site/public/shots/why.webp" width="155" alt="Why am I seeing this: the reason in words and the token's week on the mountains">
-  <img src="site/public/shots/sticker.webp" width="155" alt="Making a token sticker: which token, in what shape and color">
   <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, foggy and sunny">
 </p>
 
