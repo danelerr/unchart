@@ -18,7 +18,7 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
   <img src="site/public/shots/days.webp" width="155" alt="Days: three days kept on Solana, clear, foggy and sunny">
 </p>
 
-**[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
+**[Watch the demo (2:37)](https://www.youtube.com/watch?v=BxG-ZfsDyXA)** · **[Download the APK](https://github.com/danelerr/unchart/releases/latest)** · Site:
 [unchart.parmelia.workers.dev](https://unchart.parmelia.workers.dev) · Solana devnet
 
 ## Try it
