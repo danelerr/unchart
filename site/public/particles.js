@@ -179,10 +179,14 @@
   }
   function start() { if (!running && !reduce) { running = true; requestAnimationFrame(loop); } }
 
+  // Only a mouse stirs the field. A finger is reading or scrolling the page, so on touch screens the squares just
+  // breathe. https://developer.mozilla.org/docs/Web/API/PointerEvent/pointerType
   window.addEventListener("pointermove", function (e) {
+    if (e.pointerType !== "mouse") return;
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true;
   }, { passive: true });
   window.addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "mouse") return;
     if (!reduce) ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() });
   }, { passive: true });
   document.addEventListener("pointerleave", function () { pointer.active = false; });
