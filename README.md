@@ -1,12 +1,14 @@
 # Unchart
 
-**Know the market without opening a chart.**
+**The market, without the chart.**
 
-Unchart personalizes your Seeker with a living watercolor: a live wallpaper and widgets that show how your token
-is doing without the stress of a chart. When it rises, color floods back and the sun comes out; when it falls,
-the world drains to grey and fog rolls in; its last seven days, from CoinGecko, are the shape of the farthest
-mountains. Your wallet's signature paints the world and stamps it with your seal; you pick the token, any token
-CoinGecko lists.
+Unchart personalizes your Seeker with art painted by your wallet and moved by CoinGecko: a live wallpaper and
+widgets that show how your token is doing without opening a chart. Your wallet's signature paints the world and
+stamps it with your seal. When the token rises, color floods back; when it falls, the world drains to grey. You
+pick the token, any token CoinGecko lists.
+
+The first style is a watercolor landscape, where the token's last seven days are the far mountains. Other kinds of
+art and other markets are planned, each one painted by your wallet.
 
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026. Everything here was
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
@@ -70,7 +72,7 @@ flowchart LR
    land (a valley, a coast or dunes), the ridge lines and how sharp they are, the sun, the clouds, the trees or the
    rocks in the sea, how the brush paints (grain, edges, blooms) and the seal: 8×8 squares, mirrored like a
    stamp, pressed in vermilion like a painter's chop. "Your world" shows these traits in plain words.
-2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
+2. **The market sets the mood.** In the watercolor landscape, a drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
    swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. Today
