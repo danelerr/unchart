@@ -12,9 +12,15 @@
 //! The payer is a separate signer, so Unchart can sponsor fees and rent and nobody needs SOL to freeze a
 //! moment. The owner can also pay for themselves by passing their own key as the payer.
 //!
-//! Two versions of `freeze`, both kept: the first stores the price in micro-dollars and coin ids up to 32 bytes;
+//! Three versions of `freeze`, all kept: the first stores the price in micro-dollars and coin ids up to 32 bytes;
 //! the second ([`IX_FREEZE_V2`]) stores the price as the IEEE 754 double CoinGecko returned (so a long-tail token
 //! at $0.00000012 keeps every digit) and coin ids up to 64 bytes. Its moments carry their own tag and size.
+//!
+//! The third ([`IX_FREEZE_V3`]) keeps version 2's moments but does not need the owner to sign the transaction:
+//! the owner signs a text message instead ([`moment_message`]), checked by a second Ed25519 instruction. Wallets
+//! simulate every transaction they sign on the network they are connected to, so a devnet transaction signed from
+//! a wallet on mainnet looks broken and gets blocked; a message has nothing to simulate. The message names the
+//! moment's number and a hash of its reading, so one signature keeps one moment, once.
 //!
 //! Ed25519 program: https://docs.anza.xyz/runtime/programs#ed25519-program
 
@@ -59,6 +65,17 @@ pub const MAX_COIN_V2: usize = 64;
 
 const IX_FREEZE: u8 = 0;
 pub const IX_FREEZE_V2: u8 = 1;
+pub const IX_FREEZE_V3: u8 = 2;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Version {
+    V1,
+    V2,
+    V3,
+}
+
+/// Names of the moods, in the order the app stores them (its `Mood` enum).
+const MOODS: [&str; 3] = ["Foggy", "Clear", "Sunny"];
 
 #[derive(Debug)]
 #[repr(u32)]
@@ -78,8 +95,9 @@ impl From<UnchartError> for ProgramError {
 
 pub fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     match data.split_first() {
-        Some((&IX_FREEZE, rest)) => freeze(program_id, accounts, rest, false),
-        Some((&IX_FREEZE_V2, rest)) => freeze(program_id, accounts, rest, true),
+        Some((&IX_FREEZE, rest)) => freeze(program_id, accounts, rest, Version::V1),
+        Some((&IX_FREEZE_V2, rest)) => freeze(program_id, accounts, rest, Version::V2),
+        Some((&IX_FREEZE_V3, rest)) => freeze(program_id, accounts, rest, Version::V3),
         _ => Err(UnchartError::BadData.into()),
     }
 }
@@ -116,15 +134,33 @@ fn parse_reading(data: &[u8], v2: bool) -> Result<Reading<'_>, ProgramError> {
     Ok(Reading { price, change_bps, mood, coin: &data[14..] })
 }
 
-/// Reads the Ed25519 verify instruction right before this one and returns the verified signature.
-/// It must hold one signature whose key is `owner` and whose message is [`SIGN_MESSAGE`], with all the
-/// data inside that same instruction (instruction index u16::MAX), so nothing can point elsewhere.
-fn verified_signature(instructions: &AccountInfo, owner: &Pubkey) -> Result<[u8; 64], ProgramError> {
+/// The text the owner signs to keep a moment with version 3. Wallets show it as is. The last line is the first
+/// 8 bytes of SHA-256 of the instruction's reading (price included), so the signature covers every stored byte;
+/// the day's number ties it to one moment.
+pub fn moment_message(index: u32, reading_data: &[u8], coin: &[u8], change_bps: i32, mood: u8) -> Vec<u8> {
+    let sign = if change_bps < 0 { "-" } else { "+" };
+    let abs = change_bps.unsigned_abs();
+    let mood = MOODS.get(mood as usize).copied().unwrap_or("?");
+    let code = hex(&hashv(&[reading_data]).to_bytes()[..8]);
+    let mut m = Vec::with_capacity(200);
+    m.extend_from_slice(b"Unchart\n\nKeep today on Solana devnet.\nDay ");
+    m.extend_from_slice(format!("{}: ", index as u64 + 1).as_bytes());
+    m.extend_from_slice(coin);
+    m.extend_from_slice(format!(" {}{}.{:02}% in 24 h, {}.", sign, abs / 100, abs % 100, mood).as_bytes());
+    m.extend_from_slice(b"\nFree. It moves no funds and approves nothing.\n\nCode ");
+    m.extend_from_slice(code.as_bytes());
+    m
+}
+
+/// Reads the Ed25519 verify instruction `back` places before this one and returns the verified signature.
+/// It must hold one signature whose key is `owner` and whose message is `expected`, with all the data inside
+/// that same instruction (instruction index u16::MAX), so nothing can point elsewhere.
+fn verified_signature(instructions: &AccountInfo, owner: &Pubkey, back: u16, expected: &[u8]) -> Result<[u8; 64], ProgramError> {
     let current = load_current_index_checked(instructions)?;
-    if current == 0 {
+    if current < back {
         return Err(UnchartError::NoProof.into());
     }
-    let proof = load_instruction_at_checked(current as usize - 1, instructions)?;
+    let proof = load_instruction_at_checked((current - back) as usize, instructions)?;
     if proof.program_id != ED25519_PROGRAM {
         return Err(UnchartError::NoProof.into());
     }
@@ -142,14 +178,15 @@ fn verified_signature(instructions: &AccountInfo, owner: &Pubkey) -> Result<[u8;
     let key = d.get(key_off..key_off + 32).ok_or(UnchartError::BadProof)?;
     let signature = d.get(sig_off..sig_off + 64).ok_or(UnchartError::BadProof)?;
     let message = d.get(msg_off..msg_off + msg_len).ok_or(UnchartError::BadProof)?;
-    if key != owner.as_ref() || message != SIGN_MESSAGE {
+    if key != owner.as_ref() || message != expected {
         return Err(UnchartError::BadProof.into());
     }
     Ok(signature.try_into().unwrap())
 }
 
-/// Accounts: owner (signer), payer (signer, writable), world PDA, moment PDA, instructions sysvar, system program.
-fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], v2: bool) -> ProgramResult {
+/// Accounts: owner (signer, except in version 3), payer (signer, writable), world PDA, moment PDA, instructions
+/// sysvar, system program. Version 3 takes the paint proof two instructions back and the moment proof right before.
+fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], version: Version) -> ProgramResult {
     let it = &mut accounts.iter();
     let owner = next_account_info(it)?;
     let payer = next_account_info(it)?;
@@ -157,15 +194,17 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], v2: bool) 
     let moment = next_account_info(it)?;
     let instructions = next_account_info(it)?;
     let system = next_account_info(it)?;
-    if !owner.is_signer || !payer.is_signer {
+    if (version != Version::V3 && !owner.is_signer) || !payer.is_signer {
         return Err(UnchartError::NotSigner.into());
     }
     if *system.key != system_program::ID {
         return Err(UnchartError::WrongAccount.into());
     }
+    let v2 = version != Version::V1;
     let reading = parse_reading(data, v2)?;
 
-    let signature = verified_signature(instructions, owner.key)?;
+    let paint_back = if version == Version::V3 { 2 } else { 1 };
+    let signature = verified_signature(instructions, owner.key, paint_back, SIGN_MESSAGE)?;
     let seed = hashv(&[&signature]).to_bytes();
 
     let (world_key, world_bump) = Pubkey::find_program_address(&[WORLD_SEED, owner.key.as_ref()], program_id);
@@ -202,6 +241,11 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], v2: bool) 
         }
         u32::from_le_bytes(w[72..76].try_into().unwrap())
     };
+
+    if version == Version::V3 {
+        let expected = moment_message(index, data, reading.coin, reading.change_bps, reading.mood);
+        verified_signature(instructions, owner.key, 1, &expected)?;
+    }
 
     let index_bytes = index.to_le_bytes();
     let (moment_key, moment_bump) =
@@ -248,4 +292,31 @@ fn freeze(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], v2: bool) 
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reading(price: f64, change_bps: i32, mood: u8, coin: &[u8]) -> Vec<u8> {
+        let mut d = price.to_le_bytes().to_vec();
+        d.extend_from_slice(&change_bps.to_le_bytes());
+        d.push(mood);
+        d.push(coin.len() as u8);
+        d.extend_from_slice(coin);
+        d
+    }
+
+    /// The same vectors are checked in the app (FreezeMessageTest), so both build the same bytes.
+    #[test]
+    fn moment_message_vectors() {
+        let up = reading(123.45, 210, 2, b"solana");
+        let text = String::from_utf8(moment_message(2, &up, b"solana", 210, 2)).unwrap();
+        println!("{text:?}");
+        assert_eq!(text, "Unchart\n\nKeep today on Solana devnet.\nDay 3: solana +2.10% in 24 h, Sunny.\nFree. It moves no funds and approves nothing.\n\nCode 9dfbcc8c40de8ca9");
+        let down = reading(0.00000012, -35, 0, b"monad");
+        let text = String::from_utf8(moment_message(0, &down, b"monad", -35, 0)).unwrap();
+        println!("{text:?}");
+        assert!(text.contains("Day 1: monad -0.35% in 24 h, Foggy.") && text.ends_with("Code d8402744bcb7121e"));
+    }
 }
