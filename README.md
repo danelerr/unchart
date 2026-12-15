@@ -64,8 +64,8 @@ flowchart LR
 2. **The market sets the weather.** A drop of 1 % or more in 24 hours brings **Foggy**: the color drains to grey,
    the sun sinks. A flat day is **Clear**. A rise of 1 % or more is **Sunny**: warm, saturated, the sun high and
    orange. The light follows the square root of the move, so small days already show and a 4 % move is the full
-   swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. The
-   panel says it in words too: "Sunny · BTC +1.9% · 24h". Follow any token CoinGecko lists: the picker
+   swing. Rain has one rule: it rains on a foggy day, and when the last hour moved 1.5% or more. The farthest ridge is the token's last 7 days from CoinGecko. Today
+   says it in words too: "Foggy · SOL fell 3.3% in 24 hours". Follow any token CoinGecko lists: the picker
    starts with six, search finds the rest, the long tail included, and the list is yours to edit and put in order (up to ten; the first five are on the main screen).
 3. **The color comes back every time you look.** When you turn the screen on, the painting starts grey on paper
    and the color spreads out from the sun like a wet wash, with pigment gathering on its edge: quick and warm on a
@@ -114,7 +114,7 @@ the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps 
 64 bytes; its moments carry the tag `unchmom2`. Version 1 (micro-dollars, ids up to 32 bytes) still works for older
 installs, and its moments are untouched.
 
-So a world is not just pretty: anyone can check on chain that it belongs to that wallet and to no one else.
+Anyone can check on chain which wallet a world belongs to.
 
 The payer is a separate signer. Unchart's sponsor pays fees and rent, so nobody needs SOL to freeze a moment. The
 app builds the transaction with the sponsor as fee payer, the wallet signs it (Mobile Wallet Adapter
@@ -158,7 +158,7 @@ results in [`results/program-tests-2026-12-11.md`](results/program-tests-2026-12
 
 Created from the official template (`npx solana-mobile create … kotlin-compose-minimal`), signing through
 **Seeker Connect** (Mobile Wallet Adapter underneath). Connecting and signing happen inside one `transact` session,
-so the wallet opens once. One detail worth knowing: MWA's `sign_messages` returns the message with the signature
+so the wallet opens once. MWA's `sign_messages` returns the message with the signature
 appended; the seed is taken from the bare 64-byte signature, which is what the program verifies. A unit test
 covers both formats.
 
@@ -199,11 +199,11 @@ the same few upstream calls. What the app does with each field:
 
 | CoinGecko field | Where you see it |
 |---|---|
-| `price_change_percentage_24h_in_currency` | Light, color and sun height; the words "Sunny · BTC is up 1.9% today" |
+| `price_change_percentage_24h_in_currency` | Light, color and sun height; the words "SOL fell 3.3% in 24 hours" |
 | `price_change_percentage_1h_in_currency` | Rain, when the last hour moved 1.5% or more |
 | `sparkline_in_7d` | The farthest ridge: the Worker averages the week into 56 points (0 to 1) and the shader draws them as mountains |
-| `price_change_percentage_7d_in_currency` | "The far mountains are BTC's last 7 days (+8.2%)" and the token picker |
-| `image` | The coin's icon in the panel and the token picker |
+| `price_change_percentage_7d_in_currency` | "This week it's down 5.7%, so the far mountains end lower than they start", and the token list |
+| `image` | The token's symbol in the row of tokens, the token list and the widgets |
 | `current_price` | Stored with every frozen moment on chain |
 
 Search uses [`/search`](https://docs.coingecko.com/reference/search-data) through the same Worker (cached for 10
