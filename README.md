@@ -8,9 +8,6 @@ the world drains to grey and fog rolls in; its last seven days, from CoinGecko, 
 mountains. Your wallet's signature paints the world and stamps it with your seal; you pick the token, any token
 CoinGecko lists.
 
-For Seeker owners who hold a token and keep opening its chart: Unchart puts it on the wallpaper, so you see how it
-is doing every time you unlock the phone.
-
 Built for the **Seeker Mobile Apps** track of Long Tail (CoinGecko × Superteam), December 2026. Everything here was
 built during the hackathon (first commit on December 11, 2026), from Solana Mobile's official Kotlin template.
 
@@ -33,23 +30,19 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 | Solana | Unchart's own program on devnet, [`26TfAE…NWwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet): Ed25519 checks of the owner's signatures, fees paid by Unchart's sponsor. [Tests on devnet](#tests-on-devnet), with explorer links |
 | Seeker | The wallet's `.skr` name signs the painting, Genesis Token holders get a gold sun, and the [dApp Store listing](#solana-dapp-store) is ready |
 | Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet) |
-| Demo | [2:37 video](https://www.youtube.com/watch?v=B94nJP-IR0Q) |
 
 ## Try it
 
 1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
-   The wallet only signs short texts, so it can stay on mainnet. What Unchart keeps lives on Solana devnet, and
-   Unchart pays the fees.
-2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
+2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign. Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
    the weather, its last 7 days draw the far mountains, and the change sweeps across your world from the sun.
    The round **?** tells you why, in words, and a slider shows the same world on another day, from −4% to +4%.
 4. **Set as wallpaper**, then turn the screen off for 30 seconds and back on: the color comes back from the sun.
-5. On **You**, tap **Register my world**: one approval registers the world to your wallet with Unchart's program on
-   devnet. It's free: Unchart's sponsor pays the fee. The explorer link proves it. Under *On
-   your phone*, tap **Token** to make a sticker of any of your tokens, or **Why** to add the week in squares.
+5. On **You**, tap **Register my world**: one signature registers the world to your wallet with Unchart's program on
+   devnet, and the explorer link shows the transaction. Under *On your phone*, tap **Token** to make a sticker of any of your tokens, or **Why** to add the week in squares.
 6. On **Days**, tap **Keep today**. Tap a kept day and your whole world goes back to its weather, read from Solana.
 7. The arrow at the top shares the world as an image, with its story or just the painting, or saves it to the gallery.
 
@@ -105,8 +98,7 @@ flowchart LR
    CoinGecko's attribution.
 7. **Register my world.** The first approval registers the world to your wallet with Unchart's own program, which
    proves on chain that the world's seed came from your signature, and keeps today's reading as its first day;
-   then "on Solana" shows next to your seal. Every **Keep today** after that adds a dated day. Unchart pays the
-   fees. Sign again on another phone and Unchart finds the registration on chain.
+   then "on Solana" shows next to your seal. Every **Keep today** after that adds a dated day. Sign again on another phone and Unchart finds the registration on chain.
 
 Every pixel is computed on the phone from your signature and the market. There are no generated images in the app.
 
@@ -129,22 +121,17 @@ A freeze transaction has three instructions:
    owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a **Moment** (PDA
    `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
 
-The wallet signs only text, with Mobile Wallet Adapter `signMessages`. Until version 1.3 it signed the devnet
-transaction itself, and Phantom on mainnet blocked it: wallets simulate every transaction on their own network, and
-there the program doesn't exist. Because the text includes the day number, a signature can't be used for another
-day.
+The wallet signs only text, with Mobile Wallet Adapter `signMessages`. The day number in the text keeps a signature
+from being used for another day.
 
-The long tail is in the data too: `freeze` version 2 (instruction `1`, what the app sends since December 13) stores
-the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps every digit, and CoinGecko ids up to
-64 bytes; its moments carry the tag `unchmom2`. Version 1 (micro-dollars, ids up to 32 bytes) still works for older
-installs, and its moments are untouched.
+A moment keeps the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps every digit, and
+CoinGecko ids up to 64 bytes.
 
 Anyone can check on chain which wallet a world belongs to.
 
 The payer is a separate signer. Unchart's sponsor pays fees and rent, so nobody needs SOL to freeze a moment. The
 app builds the transaction with the sponsor as fee payer and only signer, and our Worker adds the sponsor's
 signature only if the transaction holds exactly two Ed25519 checks and one `freeze` where the sponsor is the payer.
-Versions 1 and 2, where the owner also signed the transaction, still work for older installs.
 
 ### Tests on devnet
 
@@ -185,8 +172,7 @@ owner through the live Worker):
 
 - **Your .skr name signs the painting.** The Worker reads the wallet's primary `.skr` name and its Seeker Genesis
   Token from mainnet with Solana Mobile's [`skr-domain`](https://github.com/solana-mobile/skr-js) and
-  `skr-genesis-token`. The app, the wallpaper and each frozen moment are signed with the name, like a painter signs
-  a canvas.
+  `skr-genesis-token`. The app, the wallpaper and each frozen moment are signed with the name.
 - **Seeker Genesis holders get a gold sun.** A thin gold-leaf rim around the sun, drawn by the shader, and the
   Genesis number next to the seed.
 - **Verified in the wallet.** The app's identity points at [unchart.camba.tech](https://unchart.camba.tech),
@@ -202,12 +188,12 @@ covers both formats.
 
 ### What you sign
 
-Two signatures in Unchart's life, both shown by the wallet before you approve:
+The wallet asks for two kinds of signature:
 
 | When | What the wallet shows | Standard |
 |---|---|---|
 | Painting your world | The fixed message below, as plain text | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
-| Registering the world or keeping today (the program's `freeze`) | One line of text with the day, the token, its change and the weather, then a code that ties it to the exact reading, such as `Day 3: solana +2.10% in 24 h, Sunny.` Unchart's sponsor sends the transaction and pays for it | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
+| Registering the world or keeping today (the program's `freeze`) | One line of text with the day, the token, its change and the weather, then a code that ties it to the exact reading, such as `Day 3: solana +2.10% in 24 h, Sunny.` | [MWA `sign_messages`](https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html) |
 
 ```text
 Unchart
@@ -216,13 +202,8 @@ Sign to paint your world.
 This signature is the seed of your landscape. It moves no funds and approves nothing.
 ```
 
-The wallet also shows the app as **verified**, because Unchart's identity URI serves a
-[Digital Asset Links](https://developer.android.com/training/app-links/verify-android-applinks) file that matches
-the APK's certificate.
-
 Why not [Sign In With Solana](https://github.com/phantom/sign-in-with-solana): a sign-in message carries a nonce
-and a time, so it changes every time, and Unchart needs the same message to give the same signature forever (that
-is the whole idea: your world can always be painted again). Why not the
+and a time, so it changes every time, and Unchart needs the same message to give the same signature forever. Why not the
 [off-chain message format](https://docs.anza.xyz/proposals/off-chain-message-signing): wallets don't all support it
 yet, and a plain UTF-8 message is what every MWA wallet already displays as text.
 
@@ -291,7 +272,7 @@ and the way Google's own Pixel wallpapers work:
   wallpaper and its preview share (they run in the same process): going home from the app paints nothing, and coming
   back shows the world at once;
 - the watercolor's noise is a texture made once, not four hashes at every step of every pixel: a whole world takes 29 ms
-  of GPU on a POCO X3 NFC instead of 198 (970 in the first version, at full resolution);
+  of GPU on a POCO X3 NFC;
 - every animation and the rain are drawn over that image, never by painting the watercolor again, and a piece of glass is
   made again only when what it refracts changes, not while a panel opens or a slider moves on it;
 - leaving the app stops its work and frees every painting but the one on the wallpaper.
