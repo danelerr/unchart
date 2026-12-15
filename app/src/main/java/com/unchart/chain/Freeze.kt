@@ -71,11 +71,12 @@ data class Day(
  * "Freeze this moment" on Solana (devnet), with Unchart's own program:
  * https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet
  *
- * The transaction holds two instructions: Solana's native Ed25519 check of the user's signature over the
- * Unchart message, and the program's `freeze`, which derives the world's seed from that signature and stores
- * the moment. Unchart's sponsor pays fees and rent: the wallet only signs (Mobile Wallet Adapter
- * signTransactions), and our Worker adds the sponsor's signature and sends it.
- * Transactions are built with Solana Mobile's web3-solana library.
+ * The transaction holds three instructions: Solana's native Ed25519 check of the painting signature (the world's
+ * seed), a second Ed25519 check of the owner's "keep today" message ([momentMessage]), and the program's version 3
+ * `freeze`, which stores the moment. The wallet only signs that message (Mobile Wallet Adapter signMessages), never a
+ * transaction: wallets simulate every transaction on the network they are connected to, and a devnet transaction
+ * simulated on mainnet looks broken, so Phantom blocks it. Unchart's sponsor is the only signer of the transaction and
+ * pays fees and rent; our Worker signs and sends it. Transactions are built with Solana Mobile's web3-solana library.
  */
 object FreezeClient {
     private val PROGRAM = SolanaPublicKey.from("26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ")
@@ -92,7 +93,7 @@ object FreezeClient {
         signature: ByteArray,
         coin: Coin,
         mood: Mood,
-        signTransaction: suspend (ByteArray) -> ByteArray,
+        signMessage: suspend (ByteArray) -> ByteArray,
     ): Frozen {
         val ownerKey = SolanaPublicKey.from(owner)
         val (world, index, moment) = withContext(Dispatchers.IO) {
@@ -100,26 +101,29 @@ object FreezeClient {
             val index = momentCount(world.base58())
             Triple(world, index, ProgramDerivedAddress.find(listOf("moment".encodeToByteArray(), ownerKey.bytes, le(4) { putInt(index) }), PROGRAM).getOrThrow())
         }
+        val data = freezeData(coin, mood)
+        val text = momentMessage(index, data.copyOfRange(1, data.size))
+        val consent = WorldDna.signatureOver(text, signMessage(text))
 
         val freeze = TransactionInstruction(
             PROGRAM,
             listOf(
-                AccountMeta(ownerKey, true, false),
+                AccountMeta(ownerKey, false, false),
                 AccountMeta(SPONSOR, true, true),
                 AccountMeta(world, false, true),
                 AccountMeta(moment, false, true),
                 AccountMeta(INSTRUCTIONS_SYSVAR, false, false),
                 AccountMeta(SYSTEM, false, false),
             ),
-            freezeData(coin, mood),
+            data,
         )
-        val proof = TransactionInstruction(ED25519, emptyList(), ed25519Data(ownerKey.bytes, signature, WorldDna.SIGN_MESSAGE.encodeToByteArray()))
+        val paintProof = TransactionInstruction(ED25519, emptyList(), ed25519Data(ownerKey.bytes, signature, WorldDna.SIGN_MESSAGE.encodeToByteArray()))
+        val momentProof = TransactionInstruction(ED25519, emptyList(), ed25519Data(ownerKey.bytes, consent, text))
         val blockhash = withContext(Dispatchers.IO) { latestBlockhash() }
-        val message = Message.Builder().addInstruction(proof).addInstruction(freeze).setRecentBlockhash(blockhash).build()
+        val message = Message.Builder().addInstruction(paintProof).addInstruction(momentProof).addInstruction(freeze).setRecentBlockhash(blockhash).build()
         check(message.accounts.first() == SPONSOR) { "the sponsor must pay the fees" }
 
-        val signed = signTransaction(Transaction(message).serialize())
-        val txSignature = withContext(Dispatchers.IO) { submit(signed) }
+        val txSignature = withContext(Dispatchers.IO) { submit(Transaction(message).serialize()) }
         return Frozen(txSignature, index, "${coin.symbol} ${"%+.1f".format(java.util.Locale.ENGLISH, coin.change24h)}% · ${mood.label}", mood)
     }
 
@@ -138,14 +142,32 @@ object FreezeClient {
     }
 
     /**
-     * The program's version 2 freeze: the price as the f64 CoinGecko returned (a long-tail token at $0.00000012 keeps
-     * every digit; micro-dollars rounded it to zero) and CoinGecko ids up to 64 bytes.
+     * The text the wallet signs to keep a day, byte for byte the program's `moment_message`: the day's number, the
+     * coin, its 24 h change and the mood, and a code (the first 8 bytes of SHA-256 of [reading], the instruction data
+     * after its first byte) that ties the signature to the exact price stored.
+     */
+    internal fun momentMessage(index: Int, reading: ByteArray): ByteArray {
+        val buffer = ByteBuffer.wrap(reading).order(ByteOrder.LITTLE_ENDIAN)
+        val changeBps = buffer.getInt(8)
+        val mood = Mood.entries.getOrNull(reading[12].toInt())?.label ?: "?"
+        val coin = reading.copyOfRange(14, 14 + reading[13].toInt())
+        val abs = kotlin.math.abs(changeBps.toLong())
+        val sign = if (changeBps < 0) "-" else "+"
+        val code = java.security.MessageDigest.getInstance("SHA-256").digest(reading).copyOfRange(0, 8).joinToString("") { "%02x".format(it) }
+        return "Unchart\n\nKeep today on Solana devnet.\nDay ${index.toLong() + 1}: ".encodeToByteArray() + coin +
+            " $sign${abs / 100}.${(abs % 100).toString().padStart(2, '0')}% in 24 h, $mood.\nFree. It moves no funds and approves nothing.\n\nCode $code".encodeToByteArray()
+    }
+
+    /**
+     * The program's version 3 freeze, which stores version 2's moment: the price as the f64 CoinGecko returned (a
+     * long-tail token at $0.00000012 keeps every digit; micro-dollars rounded it to zero) and CoinGecko ids up to 64
+     * bytes. Only the consent changes: a signed message instead of the owner's signature on the transaction.
      */
     private fun freezeData(coin: Coin, mood: Mood): ByteArray {
         val id = coin.id.encodeToByteArray()
         require(id.size in 1..64) { "coin id too long for the program" }
         return le(15 + id.size) {
-            put(1.toByte())
+            put(2.toByte())
             putDouble(coin.price)
             putInt((coin.change24h * 100).roundToInt())
             put(mood.ordinal.toByte())

@@ -227,8 +227,10 @@ data class WorldDna(
          * Ed25519 signature appended. Some wallets return the signature alone. The seed always comes from the
          * bare signature, which is what the Unchart program checks on chain.
          */
-        fun signatureFrom(signed: ByteArray): ByteArray {
-            val message = SIGN_MESSAGE.encodeToByteArray()
+        fun signatureFrom(signed: ByteArray): ByteArray = signatureOver(SIGN_MESSAGE.encodeToByteArray(), signed)
+
+        /** The 64-byte signature a wallet returned for [message]: some return it alone, some after the message. */
+        fun signatureOver(message: ByteArray, signed: ByteArray): ByteArray {
             return when {
                 signed.size == 64 -> signed
                 signed.size == message.size + 64 && signed.copyOfRange(0, message.size).contentEquals(message) ->

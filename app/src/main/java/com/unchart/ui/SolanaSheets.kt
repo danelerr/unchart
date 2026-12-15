@@ -38,8 +38,8 @@ internal fun FreezeSheet(
     GlassSheet(backdrop, dark, progress, closeLabel = "Not now", onClose = onCancel, sheetBackdrop = sheetBackdrop) { sheetBackdrop ->
             Text(if (state.registered) "Keep today on Solana" else "Register your world on Solana", style = TextStyle(fontFamily = Fraunces, fontSize = 30.sp, lineHeight = 34.sp, color = fg))
             Text(
-                if (state.registered) "Writes today down for good: ${state.coin?.let { "${it.symbol} at ${MarketWeather.price(it.price)} (${MarketWeather.change(it)})" } ?: "this reading"} and its weather, with the date. It joins your days, and your world can come back to it from any phone. Your wallet signs it."
-                else "Your wallet signs one transaction. Unchart's program checks on chain that this world's seed came from your signature, registers the world to your wallet, and keeps today's reading (${state.coin?.let(MarketWeather::line) ?: "the market"}) as its first day.",
+                if (state.registered) "Writes today down for good: ${state.coin?.let { "${it.symbol} at ${MarketWeather.price(it.price)} (${MarketWeather.change(it)})" } ?: "this reading"} and its weather, with the date. It joins your days, and your world can come back to it from any phone. Your wallet signs one line of text that says so."
+                else "Your wallet signs one line of text, not a transaction. Unchart's program checks on chain that this world's seed came from your signature, registers the world to your wallet, and keeps today's reading (${state.coin?.let(MarketWeather::line) ?: "the market"}) as its first day.",
                 modifier = Modifier.padding(top = 8.dp),
                 style = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 23.sp, color = fg.copy(alpha = 0.9f)),
             )
