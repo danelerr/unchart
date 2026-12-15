@@ -8,16 +8,16 @@ Everything the [Publisher Portal](https://publish.solanamobile.com) asks for, fo
 |---|---|
 | App name (25 max) | Unchart |
 | Package | `com.unchart` |
-| Version | 1.3 (versionCode 4) |
+| Version | 1.4 (versionCode 5) |
 | APK | `app/build/outputs/apk/release/app-release.apk`, signed with Unchart's release key (`CN=Unchart`, SHA-256 `6D:89:5D:87:52:3D:2B:B9:EB:23:13:32:1B:9C:08:F7:74:7C:1D:3B:20:F8:25:5A:E3:37:C9:9C:8E:E7:11:1B`) |
 | Short description (50 max) | The market, without the chart. |
 | Category | Lifestyle / Personalization (the closest the portal offers) |
 | Icon | [`icon-512.png`](icon-512.png) (512×512, opaque) |
 | Banner | [`banner-1200x600.png`](banner-1200x600.png) |
 | Screenshots | [`screenshots/`](screenshots/): eight at 1080×1920 (9:16), under 3 MB each |
-| Website | https://unchart.parmelia.workers.dev |
-| Privacy policy | https://unchart.parmelia.workers.dev/privacy |
-| Terms of service | https://unchart.parmelia.workers.dev/terms |
+| Website | https://unchart.camba.tech |
+| Privacy policy | https://unchart.camba.tech/privacy |
+| Terms of service | https://unchart.camba.tech/terms |
 | Support and contact email | Filled in by the publisher in the portal |
 
 ## Long description
@@ -40,7 +40,7 @@ screen on, the color comes back from the sun, quick and warm on a good day, slow
 
 The market, without the chart. Powered by CoinGecko API.
 
-## What's new in 1.3
+## What's new in 1.4
 
 First release on the Solana dApp Store.
 
