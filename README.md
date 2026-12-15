@@ -33,14 +33,14 @@ built during the hackathon (first commit on December 11, 2026), from Solana Mobi
 | Solana | Unchart's own program on devnet, [`26TfAE…NWwZ`](https://explorer.solana.com/address/26TfAEXkZYPgS4EsnbLyYVFLgmjGKr31WgqoN8TNWNwZ?cluster=devnet): Ed25519 checks of the owner's signatures, fees paid by Unchart's sponsor. [Tests on devnet](#tests-on-devnet), with explorer links |
 | Seeker | The wallet's `.skr` name signs the painting, Genesis Token holders get a gold sun, and the [dApp Store listing](#solana-dapp-store) is ready |
 | Tested on | Galaxy S23 (Phantom, Solflare), POCO X3 NFC and an Android 16 emulator (Fake Wallet) |
-| Demo | [2:37 video](https://www.youtube.com/watch?v=B94nJP-IR0Q). It was recorded with version 1.3, where keeping a day showed the wallet a transaction; since 1.4 the wallet signs a short text instead |
+| Demo | [2:37 video](https://www.youtube.com/watch?v=B94nJP-IR0Q) |
 
 ## Try it
 
 1. Install the APK on a Seeker or any Android 13+ phone with a Solana wallet (Seed Vault, Phantom, Solflare), or on
    an emulator with Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases).
-   Your wallet stays on its usual network: Unchart only asks it to sign short texts, never a transaction. What
-   Unchart keeps on Solana lives on devnet, and Unchart pays for it. No step moves funds, on any network.
+   The wallet only signs short texts, so it can stay on mainnet. What Unchart keeps lives on Solana devnet, and
+   Unchart pays the fees.
 2. Tap **Paint mine**, then **Connect & sign**. The wallet shows the exact message you sign (it moves no funds). Your
    signature turns into your seal and paints your world. No wallet at hand? **Look around first** shows sample worlds.
 3. On **Today**, tap another token in the row (or **+** to search any token CoinGecko lists): its 24-hour change sets
@@ -129,10 +129,10 @@ A freeze transaction has three instructions:
    owner's **World** account (PDA `["world", owner]`) with that seed; every freeze adds a **Moment** (PDA
    `["moment", owner, index]`) with the coin, price, 24 h change, mood and time.
 
-The wallet signs only text (Mobile Wallet Adapter `signMessages`), never a transaction. Wallets simulate each
-transaction they sign on the network they are connected to, so a devnet transaction signed from a wallet on mainnet
-looks broken and Phantom blocks it; a signed message has nothing to simulate, and it belongs to no network. The day
-number makes each consent good for one moment, once.
+The wallet signs only text, with Mobile Wallet Adapter `signMessages`. Until version 1.3 it signed the devnet
+transaction itself, and Phantom on mainnet blocked it: wallets simulate every transaction on their own network, and
+there the program doesn't exist. Because the text includes the day number, a signature can't be used for another
+day.
 
 The long tail is in the data too: `freeze` version 2 (instruction `1`, what the app sends since December 13) stores
 the price as the f64 CoinGecko returned, so a token at $0.000000123456789 keeps every digit, and CoinGecko ids up to
